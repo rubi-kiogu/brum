@@ -1,0 +1,26 @@
+[package]
+name = "brum-testkit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Brum test helpers: fixtures, generators, render comparison, geometry assertions"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+craft-geom = { workspace = true }
+craft-testkit = { workspace = true }
+brum-color = { workspace = true }
+brum-doc = { workspace = true }
+brum-engine = { workspace = true, features = ["bundled-fonts"] }
+brum-render = { workspace = true }
+brum-format = { workspace = true }
+brum-svg = { workspace = true }
+kurbo = { workspace = true }
+serde_json = { workspace = true }
+proptest = { workspace = true }
+craft-image-codecs = { workspace = true }
+# A Group 4 encoder and the T.4 run codes, to write CCITT Group 3 TIFFs (`tiff::group3`).
+fax = "0.2"

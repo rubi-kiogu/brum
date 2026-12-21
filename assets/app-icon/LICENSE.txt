@@ -1,0 +1,2 @@
+The Brum name, logo and app icon are the property of the Brum project owner. All rights reserved.
+They are not covered by the MIT or Apache-2.0 licences that apply to the source code.

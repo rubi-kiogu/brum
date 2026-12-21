@@ -1,0 +1,4 @@
+[Thumbnailer Entry]
+TryExec=brum-cli
+Exec=brum-cli thumbnail --size %s %i %o
+MimeType=application/x-brum;application/x-brum-template;

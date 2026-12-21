@@ -1,0 +1,41 @@
+[package]
+name = "brum-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Brum MCP server: JSON-RPC 2.0 over stdio, driving a running app or a headless session"
+
+[lints]
+workspace = true
+
+[features]
+default = ["bundled-fonts"]
+# The fonts brum-text bundles for documents, through the engine's `bundled-fonts`, as
+# brum-ui-egui's. Off, for an embedder that supplies every document font at run time.
+bundled-fonts = ["brum-engine/bundled-fonts"]
+
+[dependencies]
+brum-engine = { workspace = true }
+brum-render = { workspace = true }
+brum-svg = { workspace = true }
+brum-format = { workspace = true }
+brum-tools = { workspace = true }
+craft-geom = { workspace = true }
+brum-doc = { workspace = true }
+# `automation-agents` and `control-agents`: plain `mcp` finds the open window through the suite
+# Launcher's switch and the connection file, with the shared live client and the agent folders.
+craft = { workspace = true, features = ["automation", "automation-agents", "control-agents"] }
+serde_json = { workspace = true }
+log = { workspace = true }
+
+image = { workspace = true }
+craft-image-codecs = { workspace = true }
+
+[dev-dependencies]
+brum-testkit = { workspace = true }
+proptest = { workspace = true }
+socket2 = { workspace = true }
+
+# The files of other crates that this crate's tests compile, for CI's test selection.
+[package.metadata.craft]
+reads = ["crates/apischema/src/conformance.rs"]

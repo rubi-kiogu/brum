@@ -1,0 +1,17 @@
+[package]
+name = "brum-brush"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Brum brushes: calligraphic, scatter, art, pattern and bristle brush definitions and stroke geometry"
+
+[lints]
+workspace = true
+
+[dependencies]
+craft-geom = { workspace = true }
+brum-color = { workspace = true }
+brum-doc = { workspace = true }
+kurbo = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

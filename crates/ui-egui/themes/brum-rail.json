@@ -1,0 +1,47 @@
+{
+  "schema": "craft-design-theme",
+  "schema_version": 1,
+  "id": "kiogu.brum-rail",
+  "name": "Brum Tool Rail",
+  "version": 1,
+  "variants": "dark",
+  "contrast_intent": "standard",
+  "seeds": {
+    "accent": "#7b93e8",
+    "neutral": "#2d2825",
+    "status": {
+      "good": "#d6d25d",
+      "warn": "#fea9a4",
+      "bad": "#e96d7f",
+      "info": "#7b93e8"
+    }
+  },
+  "dark": {
+    "surface.background": "#2d2825",
+    "surface.canvas": "#2d2825",
+    "surface.page": "#2d2825",
+    "surface.panel": "#2d2825",
+    "surface.chrome": "#2d2825",
+    "surface.lane": "#2d2825",
+    "surface.title": "#2d2825",
+    "surface.raised": "#3a3430",
+    "surface.sunken": "#2d2825",
+    "surface.control": "#453f3a",
+    "text.normal": "#f5f1ea",
+    "text.muted": "#fea9a4",
+    "text.faint": "#2d2825",
+    "text.disabled": "#8a6f6b",
+    "line.divider": "#4a443f",
+    "line.border": "#4a443f",
+    "line.control_edge": "#6b635c",
+    "accent.solid": "#7b93e8",
+    "accent.soft": "#d6d25d",
+    "accent.on_soft": "#2d2825",
+    "accent.border": "#d6d25d",
+    "accent.text": "#fea9a4",
+    "state.hover": "#453f3a",
+    "state.pressed": "#534c46",
+    "state.selected": "#534c46",
+    "surface.shadow": "#2d282500"
+  }
+}

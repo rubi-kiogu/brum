@@ -1,0 +1,40 @@
+[package]
+name = "brum-web"
+description = "Brum in the browser (eframe web runner, WebGPU with WebGL2 fallback)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "brum-web"
+path = "src/main.rs"
+
+[dependencies]
+brum-engine = { workspace = true, features = ["bundled-fonts", "heif"] }
+brum-ui-egui = { workspace = true }
+brum-format = { workspace = true }
+brum-text = { workspace = true }
+craft = { workspace = true, features = ["ui", "keymap", "automation", "platform"] }
+egui = { workspace = true }
+log = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Image loaders for `src/web.rs`, which builds only for wasm32.
+egui_extras = { workspace = true }
+# `wgpu` pulls egui-wgpu's defaults: WebGPU plus the WebGL2 fallback.
+eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
+# The page command API (storytold/craft-libs#413): the request plumbing behind window.brum.
+craft-web-api = { git = "https://github.com/storytold/craft-libs", rev = "2fc8cf16f453c1e58d534c9b7298f5ef01825762", version = "0.1.0" }
+# The host messages a page that runs the app exchanges with it (storytold/craft-libs#358): files
+# in, saves out, unsaved changes; `host`.
+craft-web-host = { git = "https://github.com/storytold/craft-libs", rev = "2fc8cf16f453c1e58d534c9b7298f5ef01825762", version = "0.1.0" }
+
+wasm-bindgen = "0.2"
+serde_json = { workspace = true }
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlInputElement", "KeyboardEvent", "HtmlIFrameElement", "HtmlAnchorElement", "Blob", "BlobPropertyBag", "ClipboardEvent", "DataTransfer", "File", "FileList", "Url", "Location", "CssStyleDeclaration", "Event", "EventTarget", "MouseEvent", "PointerEvent", "TouchEvent", "AddEventListenerOptions", "DomRect", "DragEvent", "Storage", "Navigator", "RequestInit", "Response", "AbortController", "AbortSignal", "Node", "Worker", "MessageEvent", "ErrorEvent", "Performance"] }
