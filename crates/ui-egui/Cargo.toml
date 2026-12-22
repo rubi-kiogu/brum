@@ -53,6 +53,8 @@ brum-color = { workspace = true }
 brum-doc = { workspace = true }
 brum-brush = { workspace = true }
 brum-render = { workspace = true }
+brum-motion = { workspace = true }
+craft-time = { workspace = true }
 brum-text = { workspace = true }
 brum-tools = { workspace = true }
 brum-engine = { workspace = true }

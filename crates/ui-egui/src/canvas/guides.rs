@@ -154,7 +154,7 @@ pub(super) fn angled(app: &BrumApp, st: &brum_engine::DocState, t: &Tokens) -> V
             let key = g.id.is_some() && g.id == st.selection.key_guide;
             let selected = key || g.id.is_some_and(|id| st.selection.guides.contains(&id));
             let color =
-                if selected { rgb(t.color.overlay.guide_selected) } else { g.artboard.and_then(|a| labels.get(&a).copied()).unwrap_or(color) };
+                if selected { rgb(t.color.overlay.line) } else { g.artboard.and_then(|a| labels.get(&a).copied()).unwrap_or(color) };
             let span = doc.guide_span(&g);
             Angled {
                 guide: g,

@@ -245,7 +245,7 @@ pub(crate) fn command_shortcuts(app: &BrumApp) -> impl Fn(&CommandRef) -> Option
         match &pending {
             None => commands::chord(ctx, command),
             Some(keymap) => {
-                keymap.bindings(command).into_iter().find(|b| b.trigger.press == craft::keymap::PressKind::Single).map(|b| b.trigger.chord)
+                keymap.bindings(command).into_iter().find_map(|b| b.trigger.single_chord())
             }
         }
     }
@@ -297,6 +297,9 @@ pub(crate) fn why_off(app: &BrumApp, id: &str) -> Option<Option<String>> {
     WHY_OFF_ASKED.with_borrow_mut(|asked| asked.push(id.to_string()));
     if waits_for_ime(app, id) {
         return Some(None);
+    }
+    if let Some(why) = crate::studio::tool_off(app, id) {
+        return Some(Some(why));
     }
     if SUBJECT_COMMANDS.contains(&id) {
         return (!has_subject(app)).then_some(None);

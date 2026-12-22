@@ -100,6 +100,7 @@ mod type_editing;
 mod ui_fonts;
 pub mod unsaved;
 pub mod updates_ui;
+pub mod studio;
 pub mod workspaces;
 
 #[cfg(test)]

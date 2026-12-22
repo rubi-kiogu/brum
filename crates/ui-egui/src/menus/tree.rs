@@ -810,6 +810,7 @@ fn built_in_tree(english_names: bool, listed: &Listed) -> Vec<(&'static str, Vec
                 panel("Libraries", "libraries"),
                 panel("Links", crate::panels::links::ID),
                 panel("Magic Wand", "magicWand"),
+                panel("Motion", crate::panels::motion::ID),
                 panel("Navigator", "navigator"),
                 panel("Pathfinder", "pathfinder"),
                 panel("Pattern Options", "patternOptions"),
@@ -823,6 +824,7 @@ fn built_in_tree(english_names: bool, listed: &Listed) -> Vec<(&'static str, Vec
                 panel("Swatch Strip", crate::panels::swatch_strip::ID),
                 panel("Swatches", "swatches"),
                 panel("Symbols", "symbols"),
+                panel("Timeline", crate::panels::timeline::ID),
                 panel("Transform", "transform"),
                 panel("Transparency", "transparency"),
                 sub("Type", {

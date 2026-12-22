@@ -119,7 +119,7 @@ pub(super) fn export(s: &mut Session, p: &Value) -> Result<Value> {
 /// active artboard ([`DocState::active_artboard`]), as a save does. The open document is unchanged.
 pub fn export_doc<'a>(st: &'a DocState, f: &Format, p: &Value, cmd: &str) -> Result<Cow<'a, Document>> {
     check_switches(p, &["selectedOnly"], cmd)?;
-    if f.id == "eps" && switch_or(p, "selectedOnly", false, cmd)? {
+    if matches!(f.id, "eps" | "ps") && switch_or(p, "selectedOnly", false, cmd)? {
         super::eps::check_scoped_export(p, cmd)?;
     }
     if switch_or(p, "selectionOnly", false, cmd)? && f.id == "txt" {
@@ -371,7 +371,7 @@ pub(super) fn export_selection(s: &mut Session, p: &Value) -> Result<Value> {
         super::check_not_lossy_overwrite(s.doc()?, path, p, C)?;
     }
     let f = writable(C, text_param(p, "format", C)?, path)?;
-    if f.id == "eps" {
+    if matches!(f.id, "eps" | "ps") {
         super::eps::check_scoped_export(p, C)?;
     }
     let unused = unused_option_notes(C, f, p);

@@ -551,12 +551,22 @@ pub const FORMATS: &[Format] = &[
     Format { id: "psd", label: "PSD", extensions: &["psd"], mime: "image/x-psd", read: true, write: true, raster: true, options: PSD_OPTIONS },
     // Affinity Photo's `.afphoto` opens by its content but isn't listed: Finder shouldn't offer a
     // vector app for a raster editor's documents.
-    reader("affinity", "Affinity", &["af", "afdesign", "afpub"], "application/x-affinity", false),
+    reader("affinity", "Affinity", &["af", "afdesign", "afphoto", "afpub"], "application/x-affinity", false),
     // The large document form of PSD: read like a PSD (its layers, or its merged image), never
     // written.
     reader("psb", "PSB", &["psb"], "image/x-psb", true),
-    // PostScript programs, read as EPS files are; Print to PostScript writes them, exports don't.
-    reader("ps", "PostScript", &["ps"], "application/postscript", false),
+    // PostScript programs, read as EPS files are. Export writes the EPS encoder's PostScript (one
+    // page per file, EPSF-structured) under a .ps name, with EPS's options.
+    Format {
+        id: "ps",
+        label: "PostScript",
+        extensions: &["ps"],
+        mime: "application/postscript",
+        read: true,
+        write: true,
+        raster: false,
+        options: eps::OPTIONS,
+    },
     // ZSoft PCX images, read by `pcxread` and stored as PNG; exports don't write them.
     reader("pcx", "PCX", &["pcx"], "image/x-pcx", true),
     // Pixar picture files, read by `pxrread` and stored as PNG; exports don't write them.

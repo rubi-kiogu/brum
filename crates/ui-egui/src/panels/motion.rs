@@ -1,0 +1,456 @@
+//! Motion panel (Window › Motion): one labelled button for each motion, applied to the selected
+//! objects on the active page, with three controls (duration, delay, easing) under them; the page's
+//! length and transition; and the silent GIF and MP4 export. Every button runs a `motion.*` command.
+
+use std::{cell::RefCell, rc::Rc};
+use brum_doc::motion::{DEFAULT_SCENE, Dir, Ease, Effect, Phase, TransitionKind};
+use egui::{Button, Slider, Ui};
+use serde_json::{Value, json};
+
+use crate::BrumApp;
+
+pub const ID: &str = "motion";
+
+/// What the Motion studio keeps while the window is open: the playhead, the controls and the
+/// preview. None of it is part of the document or the undo history.
+#[derive(Clone)]
+pub struct MotionUi {
+    /// Seconds from the start of the whole animation.
+    pub playhead: f64,
+    pub playing: bool,
+    pub looping: bool,
+    /// The clock time the last frame advanced the playhead at, while playing.
+    pub last: Option<f64>,
+    pub phase: Phase,
+    pub ease: Ease,
+    pub dir: Dir,
+    pub duration: f64,
+    pub delay: f64,
+    /// Move: where the object ends up, from where it is drawn (document points).
+    pub to: [f64; 2],
+    /// Draw: a pen tip rides the line's head.
+    pub pen: bool,
+    pub page_secs: f64,
+    pub transition: TransitionKind,
+    pub transition_secs: f64,
+    /// 0: the command's own default size.
+    pub export_width: u32,
+    /// The last thing a button did, in plain words (also what it could not do).
+    pub notice: String,
+    /// The preview's texture and what it was drawn for (document, frame, width).
+    pub(crate) texture: Option<egui::TextureHandle>,
+    pub(crate) drawn: Option<(usize, i64, u32)>,
+    /// An export in progress: the job and the format it makes.
+    /// Move path being edited (object, ends at, starts at, takes) until the edit is let go.
+    pub(crate) path_edit: Option<(brum_doc::NodeId, [f64; 2], f64, f64)>,
+    pub(crate) job: Option<(Rc<RefCell<brum_motion::ExportJob>>, &'static str)>,
+}
+
+impl Default for MotionUi {
+    fn default() -> Self {
+        MotionUi {
+            playhead: 0.0,
+            playing: false,
+            looping: true,
+            last: None,
+            phase: Phase::In,
+            ease: Ease::Smooth,
+            dir: Dir::Left,
+            duration: 0.8,
+            delay: 0.0,
+            to: [120.0, 0.0],
+            pen: false,
+            page_secs: DEFAULT_SCENE.seconds(),
+            transition: TransitionKind::Fade,
+            transition_secs: 0.6,
+            export_width: 0,
+            notice: String::new(),
+            texture: None,
+            drawn: None,
+            job: None,
+            path_edit: None,
+        }
+    }
+}
+
+fn label(effect: Effect) -> &'static str {
+    match effect {
+        Effect::Typewriter => "Typewriter",
+        Effect::Draw => "Draw",
+        Effect::Move => "Move",
+        Effect::Fade => "Fade",
+        Effect::Slide => "Slide",
+        Effect::Pop => "Pop",
+        Effect::Rise => "Rise",
+        Effect::Wipe => "Wipe",
+        Effect::Scale => "Scale",
+        Effect::Spin => "Spin",
+    }
+}
+
+fn phase_label(p: Phase) -> &'static str {
+    match p {
+        Phase::In => "In",
+        Phase::Out => "Out",
+        Phase::Loop => "Loop",
+    }
+}
+
+fn ease_label(e: Ease) -> &'static str {
+    match e {
+        Ease::Smooth => "Smooth",
+        Ease::Snappy => "Snappy",
+        Ease::Bounce => "Bounce",
+    }
+}
+
+fn dir_label(d: Dir) -> &'static str {
+    match d {
+        Dir::Left => "From left",
+        Dir::Right => "From right",
+        Dir::Up => "From top",
+        Dir::Down => "From bottom",
+    }
+}
+
+fn kind_label(k: TransitionKind) -> &'static str {
+    match k {
+        TransitionKind::Fade => "Fade",
+        TransitionKind::Slide => "Slide",
+        TransitionKind::Wipe => "Wipe",
+        TransitionKind::Push => "Push",
+    }
+}
+
+/// Runs a motion command and keeps its plain-words error in the panel.
+pub(crate) fn run(app: &mut BrumApp, id: &str, params: Value) -> Option<Value> {
+    match app.run(id, params) {
+        Ok(v) => Some(v),
+        Err(e) => {
+            app.ui.motion.notice = e;
+            None
+        }
+    }
+}
+
+fn choice<T: Copy + PartialEq>(ui: &mut Ui, current: &mut T, all: &[T], name: impl Fn(T) -> &'static str) {
+    ui.horizontal_wrapped(|ui| {
+        for v in all.iter().copied() {
+            let on = *current == v;
+            if ui.selectable_label(on, tl!(name(v))).clicked() {
+                *current = v;
+            }
+        }
+    });
+}
+
+/// The page the view is on: the active artboard, else the first.
+pub(crate) fn active_page(app: &BrumApp) -> Option<u32> {
+    let st = app.session.active()?;
+    st.active_artboard.filter(|a| st.doc.artboards.iter().any(|b| b.id == *a)).or_else(|| st.doc.artboards.first().map(|b| b.id))
+}
+
+fn page_seconds(app: &BrumApp) -> f64 {
+    let Some(page) = active_page(app) else { return DEFAULT_SCENE.seconds() };
+    app.session.active().and_then(|st| st.doc.motion.scene(page).map(|s| s.duration.seconds())).unwrap_or(DEFAULT_SCENE.seconds())
+}
+
+pub fn show(app: &mut BrumApp, ui: &mut Ui) {
+    if app.session.active().is_none() {
+        super::empty_state(ui, "sparkles", tl!("No document"), tl!("Open a document to give it motion."));
+        return;
+    }
+    super::palette_visuals::apply(ui);
+    let selected = app.session.active().map_or(0, |st| st.selection.objects.len());
+    if !ui.input(|i| i.pointer.any_down()) {
+        app.ui.motion.page_secs = page_seconds(app);
+    }
+    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.label(if selected == 0 {
+            tl!("Select objects on the page, then choose a motion.").to_string()
+        } else {
+            crate::i18n::fmt(tl!("{n} selected. A motion acts on the active page only."), &[("n", &selected.to_string())])
+        });
+
+        // The motions.
+        let mut chosen = None;
+        ui.horizontal_wrapped(|ui| {
+            for e in Effect::ALL {
+                let why = brum_motion::unsupported(e);
+                let b = ui.add_enabled(selected > 0 && why.is_none(), Button::new(tl!(label(e))));
+                let b = match why {
+                    Some(w) => b.on_disabled_hover_text(tl!(w)),
+                    None => b,
+                };
+                if b.clicked() {
+                    chosen = Some(e);
+                }
+            }
+        });
+
+        // The three controls.
+        {
+            let m = &mut app.ui.motion;
+            ui.label(tl!("When"));
+            choice(ui, &mut m.phase, &[Phase::In, Phase::Out, Phase::Loop], phase_label);
+            ui.label(tl!("Easing"));
+            choice(ui, &mut m.ease, &Ease::ALL, ease_label);
+            ui.add(Slider::new(&mut m.duration, 0.1..=5.0).text(tl!("Duration (s)")).step_by(0.05));
+            ui.add(Slider::new(&mut m.delay, 0.0..=5.0).text(tl!("Delay (s)")).step_by(0.05));
+            ui.label(tl!("Direction (Slide and Wipe)"));
+            choice(ui, &mut m.dir, &Dir::ALL, dir_label);
+            ui.checkbox(&mut m.pen, tl!("Draw with a pen tip"));
+            ui.horizontal(|ui| {
+                ui.label(tl!("Move by (pt)"));
+                ui.add(egui::DragValue::new(&mut m.to[0]).prefix("x ").speed(1.0));
+                ui.add(egui::DragValue::new(&mut m.to[1]).prefix("y ").speed(1.0));
+            });
+        }
+
+        if let Some(effect) = chosen {
+            let m = &app.ui.motion;
+            let mut p = json!({
+                "effect": effect.id(), "phase": m.phase.id(), "delay": m.delay,
+                "ease": m.ease.id(), "dir": m.dir.id(),
+            });
+            // Typewriter takes its length from the text; the others use the Duration slider.
+            if effect != Effect::Typewriter {
+                p["duration"] = json!(m.duration);
+            }
+            if effect == Effect::Draw && m.pen {
+                p["mode"] = json!("pen");
+            }
+            if effect == Effect::Move {
+                p["to"] = json!(m.to);
+            }
+            if let Some(v) = run(app, "motion.preset.add", p) {
+                let n = v["applied"].as_array().map_or(0, Vec::len);
+                let skipped = v["skipped"].as_array().map_or(0, Vec::len);
+                let why = v["skipped"][0]["why"].as_str().unwrap_or("").to_string();
+                let tmpl = match (n, skipped) {
+                    (1, 0) => tl!("{effect} added to 1 object."),
+                    (_, 0) => tl!("{effect} added to {n} objects."),
+                    (1, _) => tl!("{effect} added to 1 object; {skipped} left out: {why}."),
+                    (_, _) => tl!("{effect} added to {n} objects; {skipped} left out: {why}."),
+                };
+                app.ui.motion.notice =
+                    crate::i18n::fmt(tmpl, &[("effect", tl!(label(effect))), ("n", &n.to_string()), ("skipped", &skipped.to_string()), ("why", &why)]);
+            }
+        }
+        move_path_editor(app, ui);
+        if ui.add_enabled(selected > 0, Button::new(tl!("Remove motion from selection"))).clicked()
+            && let Some(v) = run(app, "motion.preset.remove", json!({}))
+        {
+            app.ui.motion.notice = crate::i18n::fmt(tl!("{n} effects removed."), &[("n", &v["removed"].to_string())]);
+        }
+
+        ui.separator();
+        // The page.
+        ui.label(tl!("Page"));
+        let length = ui.add(Slider::new(&mut app.ui.motion.page_secs, 0.5..=30.0).text(tl!("Page length (s)")).step_by(0.1));
+        if length.drag_stopped() || (length.changed() && !length.dragged()) {
+            let secs = app.ui.motion.page_secs;
+            run(app, "motion.scene.set", json!({"duration": secs}));
+        }
+        ui.label(tl!("Transition into this page"));
+        let mut kind = None;
+        {
+            let m = &mut app.ui.motion;
+            ui.horizontal_wrapped(|ui| {
+                for k in TransitionKind::ALL {
+                    if ui.selectable_label(m.transition == k, tl!(kind_label(k))).clicked() {
+                        m.transition = k;
+                        kind = Some(k.id());
+                    }
+                }
+                if ui.button(tl!("None")).clicked() {
+                    kind = Some("none");
+                }
+            });
+            ui.add(Slider::new(&mut m.transition_secs, 0.1..=3.0).text(tl!("Transition (s)")).step_by(0.05));
+        }
+        if let Some(k) = kind {
+            let m = &app.ui.motion;
+            let p = json!({"kind": k, "duration": m.transition_secs, "ease": m.ease.id(), "dir": m.dir.id()});
+            if run(app, "motion.transition.set", p).is_some() {
+                app.ui.motion.notice = crate::i18n::fmt(tl!("Transition: {kind}."), &[("kind", k)]);
+            }
+        }
+        if ui.button(tl!("Apply length and transition to all pages")).clicked()
+            && let Some(v) = run(app, "motion.scene.copy", json!({}))
+        {
+            app.ui.motion.notice = crate::i18n::fmt(tl!("Applied to {n} pages."), &[("n", &v["pages"].to_string())]);
+        }
+
+        ui.separator();
+        // Export.
+        ui.label(tl!("Export (no sound)"));
+        let mut format = None;
+        ui.horizontal(|ui| {
+            if ui.button(tl!("GIF")).clicked() {
+                format = Some("gif");
+            }
+            if ui.button(tl!("MP4")).clicked() {
+                format = Some("mp4");
+            }
+            if ui.button(tl!("WebP")).clicked() {
+                format = Some("webp");
+            }
+            if ui.button(tl!("PNG sequence")).clicked() {
+                format = Some("png");
+            }
+        });
+        ui.weak(tl!("WebM is not built yet. A PNG sequence is saved as one ZIP of numbered frames."));
+        if let Some(f) = format {
+            start_export(app, f);
+        }
+        if let Some((job, fmt)) = app.ui.motion.job.clone() {
+            let (done, total) = job.borrow().progress();
+            let frac = if total == 0 { 0.0 } else { done as f32 / total as f32 };
+            ui.add(egui::ProgressBar::new(frac).text(crate::i18n::fmt(tl!("Making {format}: frame {done} of {total}"), &[("format", &fmt.to_uppercase()), ("done", &done.to_string()), ("total", &total.to_string())])));
+            if ui.button(tl!("Cancel export")).clicked() {
+                app.ui.motion.job = None;
+                app.ui.motion.notice = tl!("Export cancelled. Nothing was saved.").to_string();
+            }
+        }
+
+        if !app.ui.motion.notice.is_empty() {
+            ui.separator();
+            ui.label(app.ui.motion.notice.clone());
+        }
+    });
+}
+
+/// Starts an export that runs a few frames each time the window draws, so it can show how far it
+/// is and be cancelled. (`motion.export` is the same export in one go, for automation.)
+fn start_export(app: &mut BrumApp, format: &'static str) {
+    let Some(fmt) = brum_motion::ExportFormat::from_id(format) else { return };
+    let Some(doc) = app.session.active().map(|st| st.doc.clone()) else { return };
+    let width = app.ui.motion.export_width;
+    let opts = brum_motion::ExportOptions { format: fmt, width: (width > 0).then_some(width), fps: None };
+    match brum_motion::ExportJob::new(&doc, opts) {
+        Ok(job) => {
+            app.ui.motion.notice.clear();
+            app.ui.motion.job = Some((Rc::new(RefCell::new(job)), format));
+        }
+        Err(e) => app.ui.motion.notice = format!("Could not make {}: {e}", format.to_uppercase()),
+    }
+}
+
+/// Runs the export one step further (called every frame the window draws) and downloads the file
+/// when it is done.
+pub(crate) fn drive(app: &mut BrumApp, ctx: &egui::Context) {
+    let Some((job, format)) = app.ui.motion.job.clone() else { return };
+    let step = job.borrow_mut().step(2);
+    match step {
+        Ok(None) => ctx.request_repaint(),
+        Ok(Some(rep)) => {
+            app.ui.motion.job = None;
+            let name = format!("Animation.{}", brum_motion::ExportFormat::from_id(format).map_or(format, |f| f.extension()));
+            let mut notes = rep.warnings.clone();
+            notes.push("No sound track.".to_string());
+            let sent = match app.services.download.as_mut() {
+                Some(download) => download(&name, &rep.bytes),
+                None => Err("this window cannot save files; run motion.export with a path".to_string()),
+            };
+            app.ui.motion.notice = match sent {
+                Ok(()) => format!(
+                    "Downloaded {name}: {} x {} px, {} frames, {:.1} s, {:.1} MB. {}",
+                    rep.width,
+                    rep.height,
+                    rep.frames,
+                    rep.seconds,
+                    rep.bytes.len() as f64 / 1e6,
+                    notes.join(" ")
+                ),
+                Err(e) => format!("Could not save {name}: {e}"),
+            };
+        }
+        Err(e) => {
+            app.ui.motion.job = None;
+            app.ui.motion.notice = format!("Could not make {}: {e}", format.to_uppercase());
+        }
+    }
+}
+
+impl std::fmt::Debug for MotionUi {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MotionUi").field("notice", &self.notice).finish_non_exhaustive()
+    }
+}
+
+/// The selected objects on the active page that have a Move.
+fn selected_moves(app: &BrumApp) -> Vec<(brum_doc::NodeId, brum_doc::motion::Use)> {
+    let (Some(st), Some(page)) = (app.session.active(), active_page(app)) else { return Vec::new() };
+    st.selection
+        .objects
+        .iter()
+        .filter_map(|id| {
+            let anim = st.doc.motion.anims.get(id).filter(|a| a.scene == page)?;
+            anim.uses.iter().find(|u| u.effect == Effect::Move).map(|u| (*id, u.clone()))
+        })
+        .collect()
+}
+
+/// Edits the Move of the selection in place: where it ends up, when it starts and how long it
+/// takes. The path shows on the page as a dashed line while this is open.
+fn move_path_editor(app: &mut BrumApp, ui: &mut Ui) {
+    let moves = selected_moves(app);
+    let Some((first, u0)) = moves.first().cloned() else {
+        app.ui.motion.path_edit = None;
+        return;
+    };
+    let scene = page_seconds(app);
+    let doc_vals = (u0.to.unwrap_or([0.0, 0.0]), u0.start.seconds(), u0.duration.seconds());
+    let (mut to, mut start, mut dur) = match app.ui.motion.path_edit {
+        Some((id, to, s, d)) if id == first => (to, s, d),
+        _ => doc_vals,
+    };
+    ui.separator();
+    ui.label(tl!("Move path"));
+    ui.weak(tl!("Shown on the page as a dashed line from where it sits to where it ends up. The ring is where it is at the playhead."));
+    let mut changed = false;
+    let mut done = false;
+    let mut note = |r: &egui::Response| {
+        changed |= r.changed();
+        done |= r.drag_stopped() || (r.changed() && !r.dragged()) || r.lost_focus();
+    };
+    ui.horizontal(|ui| {
+        ui.label(tl!("Ends"));
+        note(&ui.add(egui::DragValue::new(&mut to[0]).prefix("x ").speed(1.0)));
+        note(&ui.add(egui::DragValue::new(&mut to[1]).prefix("y ").speed(1.0)));
+    });
+    note(&ui.add(Slider::new(&mut start, 0.0..=scene).text(tl!("Starts at (s)")).step_by(0.05)));
+    note(&ui.add(Slider::new(&mut dur, 0.1..=scene.max(0.2)).text(tl!("Takes (s)")).step_by(0.05)));
+    let mut ease = u0.ease;
+    let before = ease;
+    choice(ui, &mut ease, &Ease::ALL, ease_label);
+    if ease != before {
+        let delay = if u0.phase == Phase::Out { (scene - dur - start).max(0.0) } else { start };
+        let ids: Vec<u64> = moves.iter().map(|(id, _)| id.0).collect();
+        let p = json!({"effect": "move", "phase": u0.phase.id(), "to": to, "delay": delay, "duration": dur, "ease": ease.id(), "ids": ids});
+        run(app, "motion.preset.add", p);
+        app.ui.motion.path_edit = None;
+        return;
+    }
+    if changed {
+        app.ui.motion.path_edit = Some((first, to, start, dur));
+    }
+    if done && changed {
+        commit_path(app, true);
+    }
+}
+
+/// Sends the Move path being edited (panel or canvas handle) as one undo step, then ends the
+/// edit. `all` applies it to every selected object that has a Move, else only to the edited one.
+pub(crate) fn commit_path(app: &mut BrumApp, all: bool) {
+    let Some((id, to, start, dur)) = app.ui.motion.path_edit.take() else { return };
+    let scene = page_seconds(app);
+    let moves = selected_moves(app);
+    let Some(u0) = moves.iter().find(|(i, _)| *i == id).map(|(_, u)| u.clone()) else { return };
+    let delay = if u0.phase == Phase::Out { (scene - dur - start).max(0.0) } else { start };
+    let ids: Vec<u64> = if all { moves.iter().map(|(i, _)| i.0).collect() } else { vec![id.0] };
+    let p = json!({"effect": "move", "phase": u0.phase.id(), "to": to, "delay": delay, "duration": dur, "ease": u0.ease.id(), "ids": ids});
+    run(app, "motion.preset.add", p);
+}

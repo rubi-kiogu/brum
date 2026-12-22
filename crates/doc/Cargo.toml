@@ -20,6 +20,8 @@ swatch-scans = []
 
 [dependencies]
 craft-geom = { workspace = true }
+# Motion's times (`motion`): integer ticks that divide every frame rate.
+craft-time = { workspace = true }
 brum-color = { workspace = true }
 kurbo = { workspace = true }
 image = { workspace = true }

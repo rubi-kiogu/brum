@@ -19,6 +19,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "{} zoom and centre the active view so the selection's visual bounds fill the window, with a margin (as view.fitArtboard fits the artboard); off with nothing selected",
     ),
     (
+        "app.studio",
+        "Switch Studio",
+        "",
+        "{studio?: vector|pixel|layout|motion} switch the studio: it changes the tool rail and the open panels while the document and its layers stay; saved in the preferences; without a parameter it returns the current studio {studio, tools, panels, working, note}",
+    ),
+    (
         "app.language",
         "Interface Language",
         "",

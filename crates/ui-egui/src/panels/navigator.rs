@@ -28,11 +28,11 @@ use brum_doc::LAYER_COLORS;
 use crate::{CanvasCache, BrumApp};
 
 /// The view box's color by default (Light Red, the first of [`view_box_colors`]).
-pub const VIEW_BOX_RED: [u8; 3] = [0xff, 0x30, 0x30];
+pub const VIEW_BOX_RED: [u8; 3] = [0x7b, 0x93, 0xe8];
 
 /// The view box color presets of Panel Options: Light Red, the default, then the layer colors.
 pub fn view_box_colors() -> impl Iterator<Item = (&'static str, [u8; 3])> {
-    std::iter::once(("Light Red", VIEW_BOX_RED)).chain(LAYER_COLORS.iter().copied())
+    std::iter::once(("Cosmic", VIEW_BOX_RED)).chain(LAYER_COLORS.iter().copied())
 }
 
 /// `color` (a preset's name, in any case, or `#rrggbb`) as RGB; `None` for anything else,

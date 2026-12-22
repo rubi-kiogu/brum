@@ -1094,7 +1094,7 @@ fn encode_all_of(doc: &Document, format: &str, p: &Value) -> Result<Encoded> {
     }
     // Formats that draw type: missing fonts come out in the fallback font (PDF and SVG say so
     // themselves: SVG only when it outlines or embeds fonts).
-    if (f.raster || matches!(f.id, "eps" | "emf" | "wmf" | "pict" | "hpgl" | "cmx"))
+    if (f.raster || matches!(f.id, "eps" | "ps" | "emf" | "wmf" | "pict" | "hpgl" | "cmx"))
         && let Some(w) = crate::cmd::fonts::substitution_warning(doc)
     {
         enc.warnings.push(w);
@@ -1242,6 +1242,11 @@ fn encode_files(doc: &Document, f: &Format, p: &Value) -> Result<Encoded> {
         "dxf" | "dwg" => return super::dxf::encode(doc, p, use_artboards, f.id == "dwg"),
         // EPS reads its own `useArtboards` (the art's bounds unless asked).
         "eps" => return super::eps::encode(doc, p),
+        "ps" => {
+            let mut enc = super::eps::encode(doc, p)?;
+            enc.warnings.push("PostScript export writes the EPS file's PostScript under a .ps name: one page per file, no multi-page print job (Print to PostScript does that)".into());
+            return Ok(enc);
+        }
         "emf" => return super::metafile::encode(doc, p, use_artboards, brum_metafile::Kind::Emf),
         "wmf" => return super::metafile::encode(doc, p, use_artboards, brum_metafile::Kind::Wmf),
         "pict" => return super::metafile::encode(doc, p, use_artboards, brum_metafile::Kind::Pict),

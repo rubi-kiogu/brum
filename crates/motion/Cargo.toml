@@ -1,0 +1,22 @@
+[package]
+name = "brum-motion"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Brum Motion: poses a document at a time, renders frames, exports GIF and MP4"
+
+[lints]
+workspace = true
+
+[dependencies]
+craft-geom = { workspace = true }
+craft-time = { workspace = true }
+craft-gif = { workspace = true }
+craft-video = { workspace = true }
+craft-webp = { workspace = true }
+craft-zip = { workspace = true }
+craft-image-codecs = { workspace = true }
+craft-media = { workspace = true }
+brum-doc = { workspace = true }
+brum-color = { workspace = true }
+brum-render = { workspace = true }

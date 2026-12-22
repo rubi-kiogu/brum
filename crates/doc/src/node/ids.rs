@@ -18,13 +18,13 @@ pub enum LayerColor {
     Custom([u8; 3]),
 }
 
-/// Layer highlight colours, assigned in sequence to new layers. First is Illustrator-like light blue.
+/// Layer highlight colours, assigned in sequence to new layers. The first five are the Brum palette (new layers take them in turn); the rest stay as choices.
 pub const LAYER_COLORS: [(&str, [u8; 3]); 27] = [
-    ("Light Blue", [0x4f, 0x80, 0xff]),
-    ("Red", [0xff, 0x4f, 0x4f]),
-    ("Green", [0x4f, 0xff, 0x4f]),
-    ("Blue", [0x4f, 0x4f, 0xff]),
-    ("Yellow", [0xff, 0xff, 0x4f]),
+    ("Cosmic", [0x7b, 0x93, 0xe8]),
+    ("Bloom", [0xe9, 0x6d, 0x7f]),
+    ("Pistachio", [0xd6, 0xd2, 0x5d]),
+    ("Guava", [0xfe, 0xa9, 0xa4]),
+    ("Charcoal", [0x2d, 0x28, 0x25]),
     ("Magenta", [0xff, 0x4f, 0xff]),
     ("Cyan", [0x4f, 0xff, 0xff]),
     ("Gray", [0x80, 0x80, 0x80]),

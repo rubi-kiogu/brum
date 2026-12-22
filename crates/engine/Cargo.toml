@@ -37,6 +37,8 @@ brum-doc = { workspace = true }
 brum-tools = { workspace = true }
 brum-text = { workspace = true }
 brum-render = { workspace = true }
+craft-time = { workspace = true }
+brum-motion = { workspace = true }
 craft-pathops = { workspace = true }
 # The panels and hinges of a packaging blank (Packaging Tools' Check Fold Lines).
 brum-three-d = { workspace = true }

@@ -201,8 +201,13 @@ async fn run(host: Host, canvas: web_sys::HtmlCanvasElement, moving: Option<Movi
                         BrumApp::new(Session::new(), services).with_control(control_rx)
                     }
                 };
+                // The studio is the one preference the web build keeps: the browser has no settings file.
+                let saved = local_storage().ok().and_then(|s| s.get_item(STUDIO_KEY).ok().flatten());
+                if let Some(studio) = &saved {
+                    app.run("app.studio", serde_json::json!({ "studio": studio })).ok();
+                }
                 app.adopt_context(ctx);
-                Ok(Box::new(WebShell { app: Some(app), host, canvas: page, loss, dropped: FileDrops::default() }))
+                Ok(Box::new(WebShell { app: Some(app), host, canvas: page, loss, dropped: FileDrops::default(), studio: saved }))
             }),
         )
         .await;
@@ -439,6 +444,8 @@ struct WebShell {
     canvas: web_sys::HtmlCanvasElement,
     loss: GraphicsLoss,
     dropped: FileDrops,
+    /// The studio last written to browser storage.
+    studio: Option<String>,
 }
 
 impl WebShell {
@@ -470,6 +477,13 @@ impl eframe::App for WebShell {
         }
         let Some(app) = &mut self.app else { return };
         app.tick(ctx);
+        let now = app.studio_id();
+        if self.studio.as_deref() != Some(now) {
+            if let Ok(store) = local_storage() {
+                store.set_item(STUDIO_KEY, now).ok();
+            }
+            self.studio = Some(now.to_string());
+        }
         embed::logic(ctx, || app.close_decision());
         // A hidden tab runs no UI pass, but its control requests and the host's files still
         // change the documents here.
@@ -574,6 +588,7 @@ struct BrowserStore {
 }
 
 const RECOVERY_PREFIX: &str = "brum-recovery/";
+const STUDIO_KEY: &str = "brum-studio";
 
 fn js_err(e: wasm_bindgen::JsValue) -> String {
     format!("{e:?}")

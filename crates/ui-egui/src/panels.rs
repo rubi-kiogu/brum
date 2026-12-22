@@ -25,6 +25,7 @@ pub mod glyphs;
 pub mod gradient;
 pub mod graphic_styles;
 pub mod history;
+pub mod palette_visuals;
 pub mod image_trace;
 pub mod info;
 pub mod layers;
@@ -32,6 +33,7 @@ pub mod learn;
 pub mod libraries;
 pub mod library_panel;
 pub mod links;
+pub mod motion;
 pub mod magic_wand;
 pub(crate) mod memo;
 pub mod navigator;
@@ -50,6 +52,7 @@ pub mod svg_interactivity;
 pub mod swatch_strip;
 pub mod swatches;
 pub mod symbols;
+pub mod timeline;
 pub mod tabs;
 pub mod text_styles;
 pub mod three_d;
@@ -630,6 +633,8 @@ pub fn show_icon_panel(app: &mut BrumApp, ui: &mut Ui, id: &str) {
         learn::ID => learn::show(app, ui),
         discover::ID => discover::show(app, ui),
         retype::ID => retype::show(app, ui),
+        motion::ID => motion::show(app, ui),
+        timeline::ID => timeline::show(app, ui),
         crate::addons::cleanup::ID => crate::addons::cleanup::show(app, ui),
         crate::addons::color::ID => crate::addons::color::show(app, ui),
         crate::addons::packaging::ID => crate::addons::packaging::show(app, ui),

@@ -34,6 +34,7 @@ mod grid;
 mod guides;
 mod home;
 pub(crate) mod marks;
+mod motion_path;
 mod outline;
 mod overlays;
 pub(crate) mod panes;

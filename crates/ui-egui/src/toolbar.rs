@@ -176,6 +176,11 @@ pub(crate) fn tip(ctx: &egui::Context, t: &ToolInfo) -> String {
 /// Slots of the current layout, as Edit Toolbar left it: (category label for the first slot of a
 /// category, tool ids).
 pub(crate) fn slots(app: &BrumApp) -> Vec<(Option<&'static str>, Vec<&'static str>)> {
+    // Another studio shows the same rail with the tools it lacks greyed ([`crate::studio::tool_off`]).
+    studio_slots(app)
+}
+
+fn studio_slots(app: &BrumApp) -> Vec<(Option<&'static str>, Vec<&'static str>)> {
     if let Some(edited) = crate::edit_toolbar::edited_slots(app) {
         edited
     } else if app.ui.toolbar_advanced {

@@ -353,6 +353,8 @@ pub const ICON_PANELS: &[(&str, &str, &str)] = &[
     (crate::panels::learn::ID, "Learn", "graduation-cap"),
     (crate::panels::discover::ID, "Brum Help…", "search"),
     (crate::panels::retype::ID, "Retype", "type"),
+    (crate::panels::motion::ID, "Motion", "sparkles"),
+    (crate::panels::timeline::ID, "Timeline", "history"),
     (crate::addons::cleanup::ID, "Artwork Cleanup", "sparkles"),
     (crate::addons::color::ID, "Color Effects", "sun"),
     (crate::addons::packaging::ID, "Fold Lines", "scissors"),
@@ -652,6 +654,13 @@ pub struct UiState {
     /// Advanced toolbar (every tool group) instead of the categorized Basic toolbar.
     #[serde(default)]
     pub toolbar_advanced: bool,
+    /// The studio (Vector, Pixel, Layout) that picks the tool rail and panels; see [`crate::studio`].
+    pub studio: crate::studio::Studio,
+    /// The Vector panel arrangement as it was when the app left Vector, put back exactly on return.
+    pub studio_dock: Option<std::sync::Arc<craft::behavior::dock::Workspace<String>>>,
+    /// The Motion studio's playhead, controls and preview; session state, never saved.
+    #[serde(skip)]
+    pub motion: crate::panels::motion::MotionUi,
     #[serde(default = "yes")]
     pub task_bar: bool,
     /// Where the Contextual Task Bar was dragged or pinned, and the document it was moved in. Not
@@ -1588,6 +1597,9 @@ impl Default for UiState {
             control_bar_hidden_groups: Default::default(),
             toolbar_compact: false,
             toolbar_advanced: false,
+            studio: Default::default(),
+            studio_dock: None,
+            motion: Default::default(),
             task_bar: true,
             task_bar_place: Default::default(),
             task_bar_hidden_actions: Default::default(),

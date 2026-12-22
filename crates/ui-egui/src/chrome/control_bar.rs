@@ -469,7 +469,7 @@ fn group_label(group: &str) -> &'static str {
 
 /// Whether group `group` of [`CONTROL_BAR_GROUPS`] is on, so its controls may show in the bar.
 pub(crate) fn group_on(app: &BrumApp, group: &str) -> bool {
-    !app.ui.control_bar_hidden_groups.contains(group)
+    !app.ui.control_bar_hidden_groups.contains(group) && !app.ui.studio.hides_control_group(group)
 }
 
 /// Reads the groups of [`CONTROL_BAR_GROUPS`] that are off, as kept in the preferences and in a

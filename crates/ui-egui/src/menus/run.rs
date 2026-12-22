@@ -141,6 +141,9 @@ pub fn run_ui_command(app: &mut BrumApp, id: &str, p: &Value) -> Option<Result<V
     if let Some(result) = crate::panel_docking::command(app, id, p) {
         return Some(result);
     }
+    if let Some(r) = crate::studio::command(app, id, p) {
+        return Some(r);
+    }
     if id == "app.language" {
         let lang = p.get("lang").and_then(Value::as_str).unwrap_or("");
         let value = if lang.eq_ignore_ascii_case("auto") {

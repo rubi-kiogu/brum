@@ -26,6 +26,7 @@ pub mod cutjob;
 pub(crate) mod dimension;
 pub(crate) mod distortcmds;
 mod docinfo;
+mod motion;
 mod docmenu;
 pub(crate) mod docsetup;
 mod draw2;
@@ -363,6 +364,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(docmenu::specs());
         v.extend(variablecmds::specs());
         v.extend(docinfo::specs());
+        v.extend(motion::specs());
         v.extend(info::specs());
         v.extend(panelcmds::specs());
         v.extend(artboardalign::specs());

@@ -660,6 +660,9 @@ impl BrumApp {
     /// and the tool remembered for the toolbar group and for the Touch workspace's drawing mode
     /// stays as it was.
     pub(crate) fn try_select_tool(&mut self, id: &str) -> Result<(), String> {
+        if let Some(why) = crate::studio::tool_off(self, &format!("tool:{id}")) {
+            return Err(why);
+        }
         let back = self.ui.brush_key_color_pick.as_ref().map(|pick| pick.back.clone());
         crate::dialogs::brush_art_options::end_key_color_pick(self, false);
         // The tip of a pen whose eraser end selected the Eraser doesn't undo this choice, and

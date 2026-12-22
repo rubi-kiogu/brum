@@ -111,6 +111,7 @@ fn leading(ui: &mut Ui, app: &mut BrumApp) {
         // A menu opened: File › Scripts lists the Scripts folder as it is now.
         crate::scripts_menu::refresh(app, ui.ctx());
     }
+    crate::studio::switcher(app, ui);
 }
 
 /// The end of the bar: each ranked control in a row of its own, which the fitted title bar gives up whole, lowest rank

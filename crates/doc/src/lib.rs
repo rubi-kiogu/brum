@@ -79,6 +79,7 @@ pub mod setup;
 pub mod shaper;
 pub mod slices;
 pub mod style_libs;
+pub mod motion;
 pub mod swatches;
 mod symbols;
 pub use symbols::SymbolBoxes;
@@ -214,6 +215,10 @@ pub struct Document {
     // Reads, writes and the saved form are those of the value itself.
     #[serde(default)]
     pub swatches: Shared<Vec<Swatch>>,
+    /// The Motion studio's animation: effects on objects, page lengths and transitions. Absent
+    /// (and not written) until something is animated.
+    #[serde(default, skip_serializing_if = "skip::is_default")]
+    pub motion: Shared<motion::Motion>,
     #[serde(default)]
     pub swatch_groups: Shared<Vec<SwatchGroup>>,
     #[serde(default)]

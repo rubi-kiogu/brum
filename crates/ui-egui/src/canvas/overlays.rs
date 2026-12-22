@@ -224,8 +224,8 @@ impl Component for ToolMarks<'_> {
         ToolMarksStyle {
             metrics: Metrics::new(),
             dark: cx.color(tokens.color.overlay.halo),
-            ink: cx.color(tokens.color.text.on_strong),
-            accent: cx.color(tokens.color.accent.solid),
+            ink: cx.color(tokens.color.text.on_accent_fill),
+            accent: cx.color(tokens.color.accent.fill),
             pad: Vec2::new(tokens.space.pad.control, tokens.space.gap.tight),
             radius: UiTokens::corner(tokens.shape.radius.control),
             small: tokens.size.handle.sm,

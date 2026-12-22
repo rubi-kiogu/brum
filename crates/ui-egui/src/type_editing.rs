@@ -219,7 +219,7 @@ pub(crate) fn keep_layout_text(app: &BrumApp, ctx: &egui::Context, raw: &mut egu
         .into_iter()
         .filter_map(|def| {
             let (_, own) = TypeEditorCommand::from_ref(&def.command)?.character()?;
-            Some(def.defaults.into_iter().map(move |b| (b.trigger.chord, own)))
+            Some(def.defaults.into_iter().filter_map(move |b| b.trigger.chord().map(|c| (c, own))))
         })
         .flatten()
         .collect();

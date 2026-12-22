@@ -30,6 +30,7 @@ impl Document {
             artboards,
             layers: _,
             swatches,
+            motion,
             swatch_groups,
             graphic_styles,
             char_styles,
@@ -94,6 +95,7 @@ impl Document {
             && *color_mode == other.color_mode
             && *artboards == other.artboards
             && *swatches == other.swatches
+            && *motion == other.motion
             && *swatch_groups == other.swatch_groups
             && *graphic_styles == other.graphic_styles
             && *char_styles == other.char_styles
@@ -222,6 +224,7 @@ impl Document {
             layers: vec![],
             swatches: swatches.into(),
             swatch_groups: swatch_groups.into(),
+            motion: Default::default(),
             graphic_styles: default_graphic_styles().into(),
             char_styles: Default::default(),
             para_styles: Default::default(),

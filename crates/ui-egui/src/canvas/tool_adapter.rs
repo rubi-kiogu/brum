@@ -973,6 +973,7 @@ pub(super) fn show_overlays(app: &mut BrumApp, ui: &mut Ui, space: &super::Canva
         }
     }
     super::overlays::show(app, ui, space, &list, &extra);
+    super::motion_path::show(app, ui, space);
     // The loaded place cursor shows its current file and the files left beside the pointer, while the canvas has the
     // pointer and no view tool is held. A press that began on the canvas keeps `hover_doc` while it is dragged off it,
     // so the pointer must also be over the canvas.

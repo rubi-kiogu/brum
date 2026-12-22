@@ -150,7 +150,7 @@ fn panel_id(raw: &str) -> Option<String> {
 /// nor shares its column; any other panel may do everything.
 fn permissions(id: &str) -> Permissions {
     if id == CANVAS {
-        Permissions::PROTECTED
+        Permissions::PROTECTED.accepts_splits(true)
     } else if is_rail(id) {
         Permissions::ALL.collapses(false).shares_column(false)
     } else {
@@ -231,7 +231,7 @@ pub(crate) fn apply(app: &mut BrumApp, ctx: Option<&egui::Context>, actions: Vec
 /// Drops what no longer fits the layout after a change: F-key group memory of panels shown again,
 /// a flyout of a panel no longer in a column collapsed to icons, a raise of a panel now closed and
 /// the models of closed rails.
-fn settle(app: &mut BrumApp) {
+pub(crate) fn settle(app: &mut BrumApp) {
     let ui = &mut app.ui;
     let ws = &ui.dock_workspace;
     for group in &mut ui.docking_hidden_groups {
