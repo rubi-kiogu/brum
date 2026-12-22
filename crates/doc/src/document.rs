@@ -32,6 +32,7 @@ impl Document {
             swatches,
             motion,
             pixel_selection,
+            layout,
             swatch_groups,
             graphic_styles,
             char_styles,
@@ -98,6 +99,7 @@ impl Document {
             && *swatches == other.swatches
             && *motion == other.motion
             && *pixel_selection == other.pixel_selection
+            && *layout == other.layout
             && *swatch_groups == other.swatch_groups
             && *graphic_styles == other.graphic_styles
             && *char_styles == other.char_styles
@@ -228,6 +230,7 @@ impl Document {
             swatch_groups: swatch_groups.into(),
             motion: Default::default(),
             pixel_selection: None,
+            layout: Default::default(),
             graphic_styles: default_graphic_styles().into(),
             char_styles: Default::default(),
             para_styles: Default::default(),

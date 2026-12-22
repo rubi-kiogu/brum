@@ -1,4 +1,4 @@
-# IDML open and export: design spec (not implemented)
+# IDML open and export: design spec (implemented for the Layout studio: see `layout.idml.*` in docs/mcp.md)
 
 Status: spec only. Written from the open IDML specification (a zip of XML), not from any product. Nothing here is built or verified.
 

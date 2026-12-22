@@ -993,3 +993,73 @@ pub(in crate::canvas) fn curvature_comb_overlays(app: &BrumApp, zoom: f64) -> Ve
     }
     o
 }
+
+/// What the Layout studio draws on each page: its margins, the column dividers, the page's guides (all page
+/// coordinates, measured from the page's top left) and a marker where a story does not fit its last frame.
+/// Cosmic and guava are palette colours; bloom, the error colour, marks the overset text.
+pub(in crate::canvas) fn layout_overlays(app: &BrumApp) -> Vec<Overlay> {
+    use std::cell::RefCell;
+    thread_local! {
+        /// The overset frames for one (document, revision): working them out shapes the text, so it is not
+        /// repeated every frame.
+        static OVERSET: RefCell<Option<((u64, u64), Vec<NodeId>)>> = const { RefCell::new(None) };
+    }
+    const COSMIC: [u8; 3] = [0x7b, 0x93, 0xe8];
+    const GUAVA: [u8; 3] = [0xfe, 0xa9, 0xa4];
+    const BLOOM: [u8; 3] = [0xe9, 0x6d, 0x7f];
+    if app.ui.studio != crate::studio::Studio::Layout {
+        return vec![];
+    }
+    let Some(st) = app.session.active() else { return vec![] };
+    let d = &st.doc;
+    let line = |o: &mut Vec<Overlay>, a: (f64, f64), b: (f64, f64), color: [u8; 3], dashed: bool| {
+        o.push(Overlay::Line { a: Point::new(a.0, a.1), b: Point::new(b.0, b.1), color, dashed });
+    };
+    let mut o = vec![];
+    for (pi, a) in d.artboards.iter().enumerate() {
+        let Some(setup) = d.layout.page(a.id) else { continue };
+        let setup = &brum_layout::geometry::for_side(setup, d.layout.is_left_hand(pi));
+        let r = a.rect;
+        let live = brum_layout::geometry::live_area(r, setup);
+        for (p, q) in [((live.x0, live.y0), (live.x1, live.y0)), ((live.x1, live.y0), (live.x1, live.y1)), ((live.x1, live.y1), (live.x0, live.y1)), ((live.x0, live.y1), (live.x0, live.y0))] {
+            line(&mut o, p, q, COSMIC, false);
+        }
+        let cols = brum_layout::geometry::columns(r, setup);
+        for c in cols.iter().skip(1) {
+            line(&mut o, (c.x0, c.y0), (c.x0, c.y1), GUAVA, false);
+        }
+        for c in cols.iter().take(cols.len().saturating_sub(1)) {
+            line(&mut o, (c.x1, c.y0), (c.x1, c.y1), GUAVA, false);
+        }
+        for y in &setup.h_guides {
+            line(&mut o, (r.x0, r.y0 + y), (r.x1, r.y0 + y), COSMIC, true);
+        }
+        for x in &setup.v_guides {
+            line(&mut o, (r.x0 + x, r.y0), (r.x0 + x, r.y1), COSMIC, true);
+        }
+    }
+    if !d.layout.stories.is_empty() {
+        let key = (st.uid, st.revision);
+        let over = OVERSET.with(|c| {
+            let mut c = c.borrow_mut();
+            match &*c {
+                Some((k, v)) if *k == key => v.clone(),
+                _ => {
+                    let v = brum_engine::cmd::layout::overset_frames(d);
+                    *c = Some((key, v.clone()));
+                    v
+                }
+            }
+        });
+        for f in over {
+            if let Some(b) = d.bounds_of(&[f], false) {
+                // A square at the frame's bottom right with a plus, the sign for text that continues.
+                let (x, y, s) = (b.x1, b.y1, 6.0);
+                for (p, q) in [((x - s, y - s), (x + s, y - s)), ((x + s, y - s), (x + s, y + s)), ((x + s, y + s), (x - s, y + s)), ((x - s, y + s), (x - s, y - s)), ((x - s * 0.5, y), (x + s * 0.5, y)), ((x, y - s * 0.5), (x, y + s * 0.5))] {
+                    line(&mut o, p, q, BLOOM, false);
+                }
+            }
+        }
+    }
+    o
+}

@@ -1,0 +1,20 @@
+[package]
+name = "brum-layout"
+description = "Brum layout studio: page geometry, image fitting and IDML read and write. Works on the document, no UI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+brum-doc = { workspace = true }
+brum-color = { workspace = true }
+craft-geom = { workspace = true }
+craft-xml = { workspace = true }
+craft-idml = { workspace = true }
+craft-zip = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

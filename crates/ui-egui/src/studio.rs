@@ -59,7 +59,7 @@ impl Studio {
         match self {
             Studio::Vector => None,
             Studio::Pixel => Some(&["layers", "pixel", "color", "swatches", "navigator", "history"]),
-            Studio::Layout => Some(&["layers", "color", "swatches", "character", "paragraph", "navigator", "history"]),
+            Studio::Layout => Some(&["layers", "pages", "styles", "color", "swatches", "character", "paragraph", "navigator", "history"]),
             Studio::Motion => Some(&["layers", "motion", "timeline", "navigator", "history"]),
         }
     }
@@ -69,7 +69,7 @@ impl Studio {
         match self {
             Studio::Vector => None,
             Studio::Pixel => Some("Partly built: no masks, filters or live adjustments"),
-            Studio::Layout => Some("Not built yet: Layout arrives in stage 5"),
+            Studio::Layout => Some("Partly built: facing pages, no tables, no footnotes, no print output"),
             Studio::Motion => Some("Partly built: no sound"),
         }
     }
@@ -142,6 +142,17 @@ pub fn switch(app: &mut BrumApp, studio: Studio) -> Result<Value, String> {
                 app.run("window.panel.dock", json!({"panel": "pixel", "onto": "layers"})).ok();
             }
         }
+        if studio == Studio::Layout {
+            for panel in ["pages", "styles"] {
+                if let Err(e) = crate::panel_docking::reveal_panel(app, panel) {
+                    app.status(e);
+                }
+                let floats = crate::panel_docking::floating_window(crate::panel_docking::layout_of(&app.ui), panel).is_some();
+                if floats {
+                    app.run("window.panel.dock", json!({"panel": panel, "onto": "layers"})).ok();
+                }
+            }
+        }
         if studio == Studio::Motion {
             // The studio's own panels open beside the canvas; the document stays the same one.
             for panel in ["motion", "timeline"] {
@@ -172,7 +183,7 @@ fn info(studio: Studio) -> Value {
         "studio": studio.id(),
         "tools": studio.tools(),
         "panels": studio.panels(),
-        "working": matches!(studio, Studio::Vector | Studio::Pixel | Studio::Motion),
+        "working": matches!(studio, Studio::Vector | Studio::Pixel | Studio::Layout | Studio::Motion),
         "note": studio.note(),
     })
 }

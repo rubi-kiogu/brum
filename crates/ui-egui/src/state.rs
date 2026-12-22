@@ -355,6 +355,8 @@ pub const ICON_PANELS: &[(&str, &str, &str)] = &[
     (crate::panels::retype::ID, "Retype", "type"),
     (crate::panels::motion::ID, "Motion", "sparkles"),
     (crate::panels::pixel::ID, "Pixel", "paintbrush"),
+    (crate::panels::pages::ID, "Pages", "br-list-view"),
+    (crate::panels::styles::ID, "Styles", "type"),
     (crate::panels::timeline::ID, "Timeline", "history"),
     (crate::addons::cleanup::ID, "Artwork Cleanup", "sparkles"),
     (crate::addons::color::ID, "Color Effects", "sun"),
@@ -665,6 +667,11 @@ pub struct UiState {
     /// The Pixel panel's adjustment settings and last notice; session state, never saved.
     #[serde(skip)]
     pub pixel: crate::panels::pixel::PixelUi,
+    /// The Pages and Styles panels' fields and notices; session state, never saved.
+    #[serde(skip)]
+    pub pages: crate::panels::pages::PagesUi,
+    #[serde(skip)]
+    pub styles: crate::panels::styles::StylesUi,
     #[serde(default = "yes")]
     pub task_bar: bool,
     /// Where the Contextual Task Bar was dragged or pinned, and the document it was moved in. Not
@@ -1605,6 +1612,8 @@ impl Default for UiState {
             studio_dock: None,
             motion: Default::default(),
             pixel: Default::default(),
+            pages: Default::default(),
+            styles: Default::default(),
             task_bar: true,
             task_bar_place: Default::default(),
             task_bar_hidden_actions: Default::default(),

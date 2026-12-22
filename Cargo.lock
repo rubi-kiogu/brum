@@ -973,6 +973,7 @@ dependencies = [
  "brum-eps",
  "brum-format",
  "brum-js",
+ "brum-layout",
  "brum-metafile",
  "brum-motion",
  "brum-pdf",
@@ -1115,6 +1116,20 @@ dependencies = [
  "getrandom 0.4.3",
  "proptest",
  "unicode-properties",
+]
+
+[[package]]
+name = "brum-layout"
+version = "0.25.3"
+dependencies = [
+ "brum-color",
+ "brum-doc",
+ "craft-geom",
+ "craft-idml",
+ "craft-xml",
+ "craft-zip",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1450,6 +1465,7 @@ dependencies = [
  "brum-engine",
  "brum-eps",
  "brum-format",
+ "brum-layout",
  "brum-motion",
  "brum-pdf",
  "brum-plugins",
@@ -2570,6 +2586,16 @@ dependencies = [
  "unicode-bidi",
  "windows-registry",
  "writeable",
+]
+
+[[package]]
+name = "craft-idml"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119#e90ddedd477fcfe939ae6d4286bdd11e256cf119"
+dependencies = [
+ "craft-xml",
+ "craft-zip",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

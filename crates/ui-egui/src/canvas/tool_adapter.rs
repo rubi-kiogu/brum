@@ -965,6 +965,7 @@ pub(super) fn show_overlays(app: &mut BrumApp, ui: &mut Ui, space: &super::Canva
         if app.ui.view.text_threads {
             extra.extend(super::marks::thread_overlays(app, space.view.zoom));
         }
+        extra.extend(super::marks::layout_overlays(app));
         if app.ui.view.live_paint_gaps {
             extra.extend(super::marks::live_paint_gap_overlays(app));
         }

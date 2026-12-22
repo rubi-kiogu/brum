@@ -51,6 +51,7 @@ craft = { workspace = true, features = [
 craft-geom = { workspace = true }
 brum-color = { workspace = true }
 brum-doc = { workspace = true }
+brum-layout = { workspace = true }
 brum-brush = { workspace = true }
 brum-render = { workspace = true }
 brum-motion = { workspace = true }

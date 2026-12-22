@@ -44,6 +44,7 @@ acadrust = { git = "https://github.com/storytold/acadrust.git", rev = "468b9d8e3
 # WMF, EMF and EMF+ reader (craft-libs#778).
 craft-metafile = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
 craft-xml = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
+craft-idml = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
 craft-image-codecs = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
 craft-gif = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
 craft-tiff = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
@@ -80,6 +81,7 @@ brum-color = { path = "crates/color" }
 brum-doc = { path = "crates/doc" }
 # Pixel editing: tiled surface, brush, fill, adjustments (no UI).
 brum-pixel = { path = "crates/pixel" }
+brum-layout = { path = "crates/layout" }
 brum-brush = { path = "crates/brush" }
 brum-trace = { path = "crates/trace" }
 # Without its default `bundled-fonts`: a crate that wants the fonts asks for them (the apps and

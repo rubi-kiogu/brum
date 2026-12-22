@@ -28,6 +28,7 @@ pub(crate) mod distortcmds;
 mod docinfo;
 mod motion;
 pub mod pixel;
+pub mod layout;
 mod docmenu;
 pub(crate) mod docsetup;
 mod draw2;
@@ -367,6 +368,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(docinfo::specs());
         v.extend(motion::specs());
         v.extend(pixel::specs());
+        v.extend(layout::specs());
         v.extend(info::specs());
         v.extend(panelcmds::specs());
         v.extend(artboardalign::specs());

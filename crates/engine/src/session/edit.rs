@@ -195,6 +195,10 @@ impl Session {
                     if !st.doc.text_threads.is_empty() {
                         cmd::threads::reflow(&before, Arc::make_mut(&mut st.doc));
                     }
+                    // Layout: stories follow what their frames show, and frames join stories.
+                    if st.doc.layout.active || !st.doc.layout.stories.is_empty() {
+                        cmd::layout::sync_stories(Arc::make_mut(&mut st.doc));
+                    }
                     // Symbol editing: the symbol also takes the text wrap, list numbering and
                     // re-flow those passes gave its editing layer; when that changes the symbol, its
                     // inline graphics follow it and the threads they are in re-flow.

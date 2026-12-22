@@ -35,6 +35,7 @@ web-time = "1"
 brum-color = { workspace = true }
 brum-doc = { workspace = true }
 brum-pixel = { workspace = true }
+brum-layout = { workspace = true }
 brum-tools = { workspace = true }
 brum-text = { workspace = true }
 brum-render = { workspace = true }

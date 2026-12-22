@@ -21594,3 +21594,23 @@ the error text. The interactive fallback applies only to ordinary File > Save, n
 | 2026-11-13 | Snap to Point with Smart Guides off draws no Smart Guides labels or lines (#7250). |
 | 2026-11-13 | Envelopes: a top object's side whose pieces are all one curve split at anchors follows that curve's parameter (#7097). |
 | 2026-11-11 | Document READ_ONLY_LOCATION for saves (#6146); no response-shape change. |
+
+## Layout studio (`layout.*`)
+
+Slice 1 of the Layout studio. Every command works headless. Pages are the document's artboards; page numbers in params are 1-based.
+
+| Command | What it does |
+|---|---|
+| `layout.page.add / delete / move / setup`, `layout.page.info` | Pages: size, order, margins, columns, gutter, guides |
+| `layout.document.setup` | `{facing?, startOn?: right\|left, firstNumber?}`: facing pages (spreads of two, left-hand margins mirrored, no gap inside a spread), which side the first page is on, the first page's number |
+| `layout.master.new / edit / addPageNumber / delete / apply` | Master pages; their objects are locked copies on a "Master items" layer, with `‹#›` replaced by each page's number. Masters are live: editing one rebuilds its pages' objects and carries margins, columns and gutter to pages that did not set their own |
+| `layout.master.setItem {id, item, text?, size?, color?, align?, rect?, fill?}` | Change one master object; every page that uses the master follows |
+| `layout.master.override {page, item?}` / `layout.master.restore {page, item?}` | Make a master object the page's own ordinary copy (later master changes leave it), or hand it back to the master |
+| `layout.story.new / setText / link / unlink`, `layout.story.info` | A story is saved in the document and flows through its linked frames; `info` reports `overset` |
+| `layout.frame.text / image / place / fit` | Text frames and image frames; `place` takes `dataBase64`, `key` or `imageId` (a placed image), `fit`: fill, fit, stretch, center, frameToContent |
+| `layout.style.setBase` | Base a paragraph or character style on another (the `paraStyle.*` and `charStyle.*` commands do the rest). Editing a base style (or `setBase` itself) restyles the text using styles derived from it, live |
+| `layout.idml.export / import` | IDML for pages and spreads (facing pages), margins, columns, guides, master pages (rectangles, text, page numbers), text frames and stories with character and paragraph formatting (font, style, size, leading, tracking, colour, underline, capitals, alignment, indents, spacing, hyphenation), paragraph and character styles with based-on, colour swatches, rectangles, ovals, lines and polygons, and placed pictures (embedded, or linked and read when the file is reachable). Warnings name what was left out: tables, groups' own transforms, special characters, gradients, effects, tabs, drop caps, pasteboard items, missing pictures, PDF and EPS placements. The Styles panel edits the usual set; keep options and widow/orphan control are not in the engine yet |
+
+Not opened in any other product: the IDML was written from the open specification and read back by Brum only.
+
+`.brum` files: a `layout` key is written only when a document uses the Layout studio. Older builds keep it as unknown data and show ordinary text frames, locked master objects and clipped image groups.

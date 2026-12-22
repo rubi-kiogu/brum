@@ -18,7 +18,7 @@ pub const NORMAL_CHAR: &str = "[Normal Character Style]";
 pub const NORMAL_PARA: &str = "[Normal Paragraph Style]";
 
 #[derive(Clone, Copy, PartialEq)]
-enum Kind {
+pub(crate) enum Kind {
     Char,
     Para,
 }
@@ -36,6 +36,25 @@ impl Kind {
     fn defs_mut(self, d: &mut Document) -> &mut Vec<TextStyleDef> {
         if self == Kind::Char { &mut d.char_styles } else { &mut d.para_styles }
     }
+    /// The attributes `name` applies: those of the styles it is based on (Layout's Paragraph and Character
+    /// Styles), farthest base first, then its own.
+    pub(crate) fn resolved(self, d: &Document, name: &str) -> Option<Map<String, Value>> {
+        let tag = if self == Kind::Char { "char" } else { "para" };
+        let mut layers = vec![self.attrs(d, name)?];
+        let mut cur = name.to_string();
+        for _ in 0..16 {
+            let Some(base) = d.layout.style_bases.get(&format!("{tag}:{cur}")) else { break };
+            let Some(a) = self.attrs(d, base) else { break };
+            layers.push(a);
+            cur = base.clone();
+        }
+        let mut out = Map::new();
+        for layer in layers.into_iter().rev() {
+            out.extend(layer);
+        }
+        Some(out)
+    }
+
     /// Attributes of style `name` (the Normal style is built in: empty unless redefined).
     fn attrs(self, d: &Document, name: &str) -> Option<Map<String, Value>> {
         match self.defs(d).iter().find(|s| s.name == name) {
@@ -821,7 +840,7 @@ fn list(s: &mut Session, kind: Kind) -> Result<Value> {
     let mut names = vec![kind.normal().to_string()];
     names.extend(kind.defs(d).iter().map(|s| s.name.clone()).filter(|n| n != kind.normal()));
     let uses = uses(d, kind);
-    let styles: Vec<Value> = names.iter().map(|n| json!({ "name": n, "attrs": kind.attrs(d, n), "uses": uses_of(&uses, kind, n) })).collect();
+    let styles: Vec<Value> = names.iter().map(|n| json!({ "name": n, "attrs": kind.attrs(d, n), "uses": uses_of(&uses, kind, n), "basedOn": d.layout.style_bases.get(&format!("{}:{n}", if kind == Kind::Char { "char" } else { "para" })) })).collect();
     Ok(json!({ "styles": styles }))
 }
 
@@ -868,7 +887,7 @@ fn apply(s: &mut Session, p: &Value, kind: Kind) -> Result<Value> {
     let c = kind.cmd("apply");
     let name = name_param(p, kind, "apply")?.to_string();
     let d = &s.doc()?.doc;
-    let attrs = kind.attrs(d, &name).ok_or_else(|| bad(&c, format!("no style `{name}`")))?;
+    let attrs = kind.resolved(d, &name).ok_or_else(|| bad(&c, format!("no style `{name}`")))?;
     let normal = kind.attrs(d, kind.normal()).unwrap_or_default();
     let clear = bool_or(p, "clearOverrides", false);
     // The style sets a leading, or clearing overrides gives the text Normal's.
@@ -960,11 +979,50 @@ fn redefine_to(s: &mut Session, kind: Kind, name: &str, new_attrs: Map<String, V
 /// Give style `name` of `d` the attributes `new_attrs` (it had `old`), and the text in it that
 /// follows the old definition the new one (users keep their overrides).
 fn set_definition(d: &mut Document, kind: Kind, name: &str, old: &Map<String, Value>, new_attrs: &Map<String, Value>) -> Result<()> {
+    let family = family_before(d, kind, name, false);
     match kind.defs_mut(d).iter_mut().find(|s| s.name == name) {
         Some(def) => def.attrs = new_attrs.clone(),
         None => kind.defs_mut(d).push(TextStyleDef { name: name.to_string(), attrs: new_attrs.clone() }),
     }
-    update_users(d, kind, name, old, new_attrs)
+    update_users(d, kind, name, old, new_attrs)?;
+    family_after(d, kind, family)
+}
+
+/// The styles based (through any number of steps) on `name`, with what each applies now (`name` itself too with
+/// `own`): Layout's based-on makes a change to a style a change to them, and their users follow it.
+pub(crate) fn family_before(d: &Document, kind: Kind, name: &str, own: bool) -> Vec<(String, Map<String, Value>)> {
+    let tag = if kind == Kind::Char { "char" } else { "para" };
+    let mut names: Vec<String> = if own { vec![name.to_string()] } else { vec![] };
+    let mut frontier = vec![name.to_string()];
+    for _ in 0..16 {
+        let mut next = vec![];
+        for (k, base) in d.layout.style_bases.iter() {
+            if let Some(child) = k.strip_prefix(&format!("{tag}:"))
+                && frontier.contains(base)
+                && !names.iter().any(|n| n == child)
+                && child != name
+            {
+                names.push(child.to_string());
+                next.push(child.to_string());
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        frontier = next;
+    }
+    names.into_iter().filter_map(|n| kind.resolved(d, &n).map(|r| (n, r))).collect()
+}
+
+/// Gives the users of every style in `family` what it applies now, where that differs from `family_before`.
+pub(crate) fn family_after(d: &mut Document, kind: Kind, family: Vec<(String, Map<String, Value>)>) -> Result<()> {
+    for (n, old) in family {
+        let new = kind.resolved(d, &n).unwrap_or_default();
+        if new != old {
+            update_users(d, kind, &n, &old, &new)?;
+        }
+    }
+    Ok(())
 }
 
 /// Redefine `[Normal Character Style]` of `d` with `attrs` (attributes as `charStyle.new` stores
@@ -1013,6 +1071,7 @@ fn edit_style(s: &mut Session, p: &Value, kind: Kind) -> Result<Value> {
         return ok();
     }
     s.edit(if kind == Kind::Char { "Character Style Options" } else { "Paragraph Style Options" }, |d, _| {
+        let family = family_before(d, kind, &name, false);
         // A Normal style that was never redefined has no definition yet.
         match kind.defs_mut(d).iter_mut().find(|def| def.name == name) {
             Some(def) => {
@@ -1022,6 +1081,9 @@ fn edit_style(s: &mut Session, p: &Value, kind: Kind) -> Result<Value> {
             None => kind.defs_mut(d).push(TextStyleDef { name: to.clone(), attrs: attrs.clone() }),
         }
         update_users(d, kind, &name, &old, &attrs)?;
+        if to == name {
+            family_after(d, kind, family)?;
+        }
         if to != name {
             each_text_mut(d, &mut |t| {
                 let fix = |style_name: &mut Option<String>| {

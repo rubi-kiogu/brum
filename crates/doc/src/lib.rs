@@ -161,6 +161,7 @@ mod document_ext;
 mod document_guides;
 mod graphic_style;
 mod guides;
+pub mod layout;
 mod limits;
 mod records;
 mod stored_art;
@@ -233,6 +234,10 @@ pub struct Document {
     /// The Pixel studio's selection, absent (and not written) when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pixel_selection: Option<PixelSelection>,
+    /// The Layout studio's page setup, master pages and stories. Absent (and not written) until a
+    /// Layout command runs, so earlier documents save as they were.
+    #[serde(default, skip_serializing_if = "skip::is_default")]
+    pub layout: Shared<layout::Layout>,
     #[serde(default)]
     pub swatch_groups: Shared<Vec<SwatchGroup>>,
     #[serde(default)]
