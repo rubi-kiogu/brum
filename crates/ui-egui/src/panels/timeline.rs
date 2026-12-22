@@ -84,7 +84,7 @@ pub fn show(app: &mut BrumApp, ui: &mut Ui) {
             ui.checkbox(&mut m.looping, tl!("Loop"));
             ui.label(format!("{:.2} / {:.2} s", m.playhead, total));
         });
-        ui.weak(tl!("Preview is silent: there is no sound."));
+        ui.label(tl!("Preview is silent: there is no sound."));
 
         strip(app, ui, &doc, &layout, total, fps);
     });

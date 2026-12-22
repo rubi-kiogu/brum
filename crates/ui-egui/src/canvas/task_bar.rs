@@ -492,6 +492,9 @@ pub(super) fn task_bar(app: &mut BrumApp, ui: &mut Ui, space: &CanvasSpace) -> O
     with_env(ui, |env| env.words = Some(WordsOverride::Overlay(words)), |ui| shown_task_bar(app, ui, space))
 }
 
+/// The narrowest canvas whose Contextual Task Bar spells its actions out.
+const FULL_NAMES_WIDTH: f32 = 860.0;
+
 /// The Contextual Task Bar of [`task_bar`], in a scope with the bar's words.
 fn shown_task_bar(app: &mut BrumApp, ui: &mut Ui, space: &CanvasSpace) -> Option<egui::Rect> {
     let offer = offered(app)?;
@@ -503,6 +506,7 @@ fn shown_task_bar(app: &mut BrumApp, ui: &mut Ui, space: &CanvasSpace) -> Option
     let mut run: Option<(&'static str, serde_json::Value)> = None;
     let mut show_swatches = false;
     let area = super::bar_area(app, ui, space.view.rect);
+    let compact = area.width() < FULL_NAMES_WIDTH;
     let shown = TaskBar::new(tl!("Contextual Task Bar"), &offer.anchor, Bind::bound(&mut local))
         .grip(TaskBarGrip::Bar)
         .member_gap(Gap::Item)
@@ -521,7 +525,8 @@ fn shown_task_bar(app: &mut BrumApp, ui: &mut Ui, space: &CanvasSpace) -> Option
                             run = Some(("tool.setOption", json!({"tool": "smooth", "values": {"fidelity": x}})));
                         }
                     }
-                } else if icon_only(cmd) {
+                } else if compact || icon_only(cmd) {
+                    // On a narrow canvas a name would be cut off, so the icon stands alone and its tip names it.
                     // Convert to Corner and to Smooth show their icon alone, named by their label, as production's did.
                     if IconButton::new(IconSpec::svg(IconId::new(icon))).label(*label).show(ui).clicked() {
                         run = Some((*cmd, params.clone()));

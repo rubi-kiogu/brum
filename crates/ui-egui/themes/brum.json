@@ -6,6 +6,15 @@
   "version": 1,
   "variants": "light",
   "contrast_intent": "standard",
+  "shape": {
+    "radius": {
+      "control": 14,
+      "button": 16,
+      "surface": 18,
+      "panel": 16,
+      "window": 20
+    }
+  },
   "seeds": {
     "accent": "#7b93e8",
     "neutral": "#2d2825",
@@ -18,7 +27,7 @@
   },
   "light": {
     "surface.background": "#f5f1ea",
-    "surface.canvas": "#cfe8fa",
+    "surface.canvas": "#f5f1ea",
     "surface.page": "#f5f1ea",
     "surface.panel": "#f5f1ea",
     "surface.chrome": "#f5f1ea",

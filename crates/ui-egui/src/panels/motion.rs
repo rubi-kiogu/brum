@@ -4,7 +4,7 @@
 
 use std::{cell::RefCell, rc::Rc};
 use brum_doc::motion::{DEFAULT_SCENE, Dir, Ease, Effect, Phase, TransitionKind};
-use egui::{Button, Slider, Ui};
+use egui::{Align2, Button, Color32, CornerRadius, FontId, Rect, Sense, Slider, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
 use crate::BrumApp;
@@ -86,6 +86,92 @@ fn label(effect: Effect) -> &'static str {
         Effect::Scale => "Scale",
         Effect::Spin => "Spin",
     }
+}
+
+/// A motion as a tile: a small drawing of what it does, over its name.
+fn preset(ui: &mut Ui, effect: Effect, on: bool) -> egui::Response {
+    const INK: Color32 = Color32::from_rgb(0x2d, 0x28, 0x25);
+    const PAPER: Color32 = Color32::from_rgb(0xf5, 0xf1, 0xea);
+    const GUAVA: Color32 = Color32::from_rgb(0xfe, 0xa9, 0xa4);
+    const BUTTER: Color32 = Color32::from_rgb(0xfe, 0xed, 0x9d);
+    const COSMIC: Color32 = Color32::from_rgb(0x7b, 0x93, 0xe8);
+    let sense = if on { Sense::click() } else { Sense::hover() };
+    let (rect, response) = ui.allocate_exact_size(vec2(72.0, 66.0), sense);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, tl!(label(effect))));
+    let tile = Rect::from_min_size(rect.min, vec2(72.0, 46.0));
+    let painter = ui.painter();
+    let radius = CornerRadius::same(12);
+    let fill = if !on { PAPER } else if response.hovered() { COSMIC } else { INK };
+    painter.rect(tile, radius, fill, Stroke::new(1.0, INK), StrokeKind::Inside);
+    let (a, b) = if on { (GUAVA, BUTTER) } else { (INK, INK) };
+    let c = tile.center();
+    let at = |x: f32, y: f32| c + vec2(x, y);
+    let dot = |x: f32, y: f32, r: f32, colour: Color32| painter.circle_filled(at(x, y), r, colour);
+    let ring = |x: f32, y: f32, r: f32| painter.circle_stroke(at(x, y), r, Stroke::new(1.5, a));
+    let line = |from: (f32, f32), to: (f32, f32)| painter.line_segment([at(from.0, from.1), at(to.0, to.1)], Stroke::new(2.0, a));
+    let arrow = |from: (f32, f32), to: (f32, f32)| painter.arrow(at(from.0, from.1), vec2(to.0 - from.0, to.1 - from.1), Stroke::new(2.0, b));
+    match effect {
+        Effect::Typewriter => {
+            for x in [-18.0, -8.0, 2.0] {
+                line((x, 6.0), (x + 6.0, 6.0));
+                line((x + 3.0, -8.0), (x + 3.0, 6.0));
+            }
+            painter.line_segment([at(14.0, -9.0), at(14.0, 8.0)], Stroke::new(2.0, b));
+        }
+        Effect::Draw => {
+            line((-22.0, 8.0), (-10.0, -6.0));
+            line((-10.0, -6.0), (2.0, 4.0));
+            line((2.0, 4.0), (12.0, -4.0));
+            dot(12.0, -4.0, 3.5, b);
+        }
+        Effect::Move => {
+            dot(-18.0, 6.0, 5.0, a);
+            arrow((-10.0, 3.0), (10.0, -5.0));
+            ring(18.0, -8.0, 5.0);
+        }
+        Effect::Fade => {
+            for (i, r) in [2.0, 3.5, 5.0, 6.5].into_iter().enumerate() {
+                dot(-21.0 + 14.0 * i as f32, 0.0, r, a);
+            }
+        }
+        Effect::Slide => {
+            arrow((-24.0, 0.0), (-6.0, 0.0));
+            painter.rect_filled(Rect::from_center_size(at(10.0, 0.0), vec2(18.0, 18.0)), CornerRadius::same(4), a);
+        }
+        Effect::Pop => {
+            dot(0.0, 0.0, 7.0, a);
+            for (x, y) in [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)] {
+                painter.line_segment([at(x * 11.0, y * 11.0), at(x * 17.0, y * 17.0)], Stroke::new(2.0, b));
+            }
+        }
+        Effect::Rise => {
+            arrow((-12.0, 12.0), (-12.0, -10.0));
+            painter.rect_filled(Rect::from_center_size(at(8.0, -4.0), vec2(20.0, 16.0)), CornerRadius::same(4), a);
+        }
+        Effect::Wipe => {
+            painter.rect_stroke(Rect::from_center_size(c, vec2(44.0, 24.0)), CornerRadius::same(5), Stroke::new(1.5, a), StrokeKind::Inside);
+            painter.rect_filled(Rect::from_min_size(at(-22.0, -12.0), vec2(22.0, 24.0)), CornerRadius::same(5), a);
+            arrow((2.0, 0.0), (17.0, 0.0));
+        }
+        Effect::Scale => {
+            ring(0.0, 0.0, 16.0);
+            dot(0.0, 0.0, 7.0, a);
+            arrow((8.0, -8.0), (18.0, -18.0));
+        }
+        Effect::Spin => {
+            let points = (0..=18).map(|i| {
+                let t = i as f32 / 18.0 * 4.7;
+                at(13.0 * t.cos(), 13.0 * t.sin())
+            });
+            painter.add(egui::Shape::line(points.collect(), Stroke::new(2.0, a)));
+            dot(13.0, 0.0, 4.0, b);
+        }
+    }
+    painter.text(pos2(rect.center().x, rect.max.y - 8.0), Align2::CENTER_CENTER, tl!(label(effect)), FontId::proportional(11.5), INK);
+    if response.has_focus() {
+        painter.rect_stroke(tile.expand(2.0), radius, Stroke::new(3.0, COSMIC), StrokeKind::Outside);
+    }
+    response
 }
 
 fn phase_label(p: Phase) -> &'static str {
@@ -178,7 +264,7 @@ pub fn show(app: &mut BrumApp, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             for e in Effect::ALL {
                 let why = brum_motion::unsupported(e);
-                let b = ui.add_enabled(selected > 0 && why.is_none(), Button::new(tl!(label(e))));
+                let b = preset(ui, e, selected > 0 && why.is_none());
                 let b = match why {
                     Some(w) => b.on_disabled_hover_text(tl!(w)),
                     None => b,
@@ -301,7 +387,7 @@ pub fn show(app: &mut BrumApp, ui: &mut Ui) {
                 format = Some("png");
             }
         });
-        ui.weak(tl!("WebM is not built yet. A PNG sequence is saved as one ZIP of numbered frames."));
+        ui.label(tl!("WebM is not built yet. A PNG sequence is saved as one ZIP of numbered frames."));
         if let Some(f) = format {
             start_export(app, f);
         }
@@ -409,7 +495,7 @@ fn move_path_editor(app: &mut BrumApp, ui: &mut Ui) {
     };
     ui.separator();
     ui.label(tl!("Move path"));
-    ui.weak(tl!("Shown on the page as a dashed line from where it sits to where it ends up. The ring is where it is at the playhead."));
+    ui.label(tl!("Shown on the page as a dashed line from where it sits to where it ends up. The ring is where it is at the playhead."));
     let mut changed = false;
     let mut done = false;
     let mut note = |r: &egui::Response| {

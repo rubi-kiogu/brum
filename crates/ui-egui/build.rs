@@ -26,6 +26,25 @@ fn main() {
         println!("cargo::error=packing the interface language catalogs: {e}");
     }
     credits();
+    if let Err(e) = season_faces() {
+        println!("cargo::error=writing the Season faces table: {e}");
+    }
+}
+
+/// The interface's licensed Season faces, embedded from this machine's own font folder when it has them. They are never
+/// kept in the repository; a machine without them builds with DM Sans.
+fn season_faces() -> Result<(), String> {
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").ok_or("OUT_DIR is not set")?);
+    let dir = std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join("Library/Fonts"));
+    let files = dir.map(|dir| ["SeasonSans-Regular.otf", "SeasonSans-SemiBold.otf", "SeasonMix-SemiBold.otf"].map(|name| dir.join(name)));
+    let table = match files {
+        Some(files) if files.iter().all(|f| f.is_file()) => {
+            let list: Vec<String> = files.iter().map(|f| format!("include_bytes!({:?})", f.display().to_string())).collect();
+            format!("pub(super) const FACES: Option<[&[u8]; 3]> = Some([{}]);\n", list.join(", "))
+        }
+        _ => "pub(super) const FACES: Option<[&[u8]; 3]> = None;\n".to_string(),
+    };
+    std::fs::write(out.join("season.rs"), table).map_err(|e| e.to_string())
 }
 
 /// Compress each `src/i18n/<code>.tsv` to `OUT_DIR/i18n/<code>.tsv.br` and list them, by code, in

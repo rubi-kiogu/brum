@@ -171,7 +171,7 @@ pub fn brum_theme() -> Option<Arc<ThemeDef>> {
     THEME.clone()
 }
 
-/// The charcoal theme the tool rail draws in under Brum.
+/// The charcoal theme the tool rail draws in under Brum. Corners are set in the theme files.
 pub fn brum_rail_theme() -> Option<Arc<ThemeDef>> {
     static THEME: LazyLock<Option<Arc<ThemeDef>>> = LazyLock::new(|| parse_theme(include_bytes!("../themes/brum-rail.json")));
     THEME.clone()
@@ -194,7 +194,11 @@ pub fn brum_rail_theme() -> Option<Arc<ThemeDef>> {
 /// and 11.5-point captions, so they read at 12, 11.5 and 10.5 points, on the rows those nominal sizes gave.
 const SIZES: &[u8] = br#"{
     "all": {
-        "radius.button": 4,
+        "radius.button": 16,
+        "radius.control": 14,
+        "radius.surface": 18,
+        "radius.panel": 16,
+        "radius.window": 20,
         "stroke.icon": 0.0625,
         "typography.display.size": 24,
         "typography.display.line_height": 29,
@@ -207,32 +211,29 @@ const SIZES: &[u8] = br#"{
         "size.icon.lg": 22
     },
     "compact": {
-        "size.control.md": 26,
-        "size.button": 24,
-        "size.icon.glyph_md": 16,
+        "size.control.md": 30,
+        "size.button": 28,
+        "size.icon.glyph_md": 18,
         "size.icon.lg": 20,
-        "size.rail.width": 38,
+        "size.rail.width": 46,
         "size.dock.column": 310,
         "size.bar.column": 14,
         "size.panel_header": 33,
         "size.bar.tab": 35,
         "size.bar.tab_large": 44,
-        "space.pad.regular": 10,
-        "space.gap.row": 6,
-        "radius.control": 5,
-        "radius.surface": 8,
-        "radius.window": 10,
+        "space.pad.regular": 12,
+        "space.gap.row": 8,
         "size.dialog.button": 72,
         "size.dialog.button_height": 28,
         "size.row.menu": 29,
         "space.pad.dialog": 22,
-        "typography.body.size": 12,
-        "typography.body.line_height": 17,
-        "typography.body_strong.size": 12,
+        "typography.body.size": 13,
+        "typography.body.line_height": 18,
+        "typography.body_strong.size": 13,
         "typography.body_strong.line_height": 17,
-        "typography.label.size": 11.5,
+        "typography.label.size": 12,
         "typography.label.line_height": 17,
-        "typography.caption.size": 10.5,
+        "typography.caption.size": 11.5,
         "typography.caption.line_height": 15
     }
 }"#;
@@ -281,8 +282,44 @@ pub(crate) fn with_comfortable_gaps<R>(test: impl FnOnce() -> R) -> R {
 pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(craft::ui::fonts::SEMIBOLD.into()))
 }
+/// The face headings are set in.
+pub const TITLE: &str = "brum-title";
+
+pub fn title(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(TITLE.into()))
+}
 pub fn mono(size: f32) -> FontId {
     FontId::monospace(size)
+}
+
+/// A ring around the control the keyboard is on, so focus shows in every panel, whatever the
+/// control's own look. Focus that moved without a pointer press counts as the keyboard's; a
+/// press hides the ring.
+pub(crate) fn focus_ring(ctx: &egui::Context) {
+    let key = egui::Id::new("brum-keyboard-focus");
+    let (pointer, now) = ctx.input(|i| (i.pointer.any_down() || i.pointer.any_pressed() || i.pointer.any_released(), i.time));
+    let focused = ctx.memory(|m| m.focused());
+    let (mut pressed_at, mut last, mut ring): (f64, Option<egui::Id>, bool) =
+        ctx.data(|d| d.get_temp(key)).unwrap_or((f64::MIN, None, false));
+    if pointer {
+        (pressed_at, ring) = (now, false);
+    }
+    if focused != last {
+        ring = now - pressed_at > 0.3;
+        last = focused;
+    }
+    ctx.data_mut(|d| d.insert_temp(key, (pressed_at, last, ring)));
+    if !ring {
+        return;
+    }
+    let Some(response) = focused.and_then(|id| ctx.read_response(id)) else { return };
+    let cosmic = egui::Color32::from_rgb(0x7b, 0x93, 0xe8);
+    ctx.layer_painter(response.layer_id).rect_stroke(
+        response.rect.expand(2.0),
+        egui::CornerRadius::same(10),
+        egui::Stroke::new(3.0, cosmic),
+        egui::StrokeKind::Outside,
+    );
 }
 
 #[cfg(test)]

@@ -33,6 +33,8 @@ mod fill;
 mod grid;
 mod guides;
 mod home;
+pub use home::HomeState;
+pub(crate) use home::home as home_screen;
 pub(crate) mod marks;
 mod motion_path;
 mod outline;
@@ -53,7 +55,6 @@ pub(crate) use accessibility::SelectionDescription;
 pub(crate) use artboards::{shows_transparency_grid, transparency_grid_preview};
 pub use cursor::{HOVER_STILL_SECS, STILL_SECS, ViewKey};
 pub use fill::Fill;
-use home::home;
 pub use panes::{Layout as TileLayout, Panes};
 pub(crate) use panes::{consolidate, pane, tile, tiled_area};
 pub(crate) use raster::{IsolationFrame, KeptFrame, color_image_owned, render_job};
@@ -126,7 +127,7 @@ pub(crate) fn show(app: &mut BrumApp, ui: &mut Ui) {
     if crate::menus::home_showing(app) {
         // No type editor shows to lose the keys: the marked text stays as typed.
         crate::type_editing::keep_marked_text(app);
-        home(app, ui, full);
+        home::home(app, ui, full);
         return;
     }
     // A document opened straight through the session has no view yet.
@@ -645,6 +646,9 @@ fn compass(app: &BrumApp, ui: &mut Ui, space: &CanvasSpace) -> Option<CanvasView
 
 /// `rect` without the strips the scroll bars take, in the screen modes that show them ([`scroll_bars`]).
 pub(crate) fn clear_of_scroll_bars(app: &BrumApp, ui: &Ui, rect: egui::Rect) -> egui::Rect {
+    if app.ui.blocks.on {
+        return rect;
+    }
     if app.ui.screen_mode >= 2 {
         return rect;
     }
@@ -660,6 +664,10 @@ fn bar_area(app: &BrumApp, ui: &Ui, rect: egui::Rect) -> egui::Rect {
 /// The scroll bars along the right and bottom edges (Normal and Full Screen with Menu Bar): the view
 /// a thumb drag or page press moved.
 fn scroll_bars(app: &mut BrumApp, ui: &mut Ui, space: &CanvasSpace) -> Option<CanvasView> {
+    // The blocks workspace leaves the canvas unframed; it pans with Space, the Hand tool or the trackpad.
+    if app.ui.blocks.on {
+        return None;
+    }
     if app.ui.screen_mode >= 2 {
         return None;
     }

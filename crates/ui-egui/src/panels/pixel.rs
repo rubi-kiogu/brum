@@ -2,7 +2,7 @@
 //! applied adjustments (Brightness/Contrast, Hue/Saturation, Levels, Invert). Every button runs a `pixel.*`
 //! command. The tool options (size, hardness, opacity, fill tolerance) sit in the Control bar.
 
-use egui::{Button, DragValue, Ui};
+use egui::{Button, DragValue, Slider, Ui};
 use serde_json::{Value, json};
 
 use craft::ui::contract::{Politeness, announce};
@@ -46,7 +46,8 @@ fn say(app: &mut BrumApp, ctx: &egui::Context, r: Result<Value, String>, done: &
 fn number(ui: &mut Ui, label: &str, v: &mut f64, range: std::ops::RangeInclusive<f64>) {
     ui.horizontal(|ui| {
         let l = ui.label(label);
-        ui.add(DragValue::new(v).range(range).speed(0.5)).labelled_by(l.id);
+        let decimals = if range.end() - range.start() > 10.0 { 0 } else { 2 };
+        ui.add(Slider::new(v, range).max_decimals(decimals)).labelled_by(l.id);
     });
 }
 

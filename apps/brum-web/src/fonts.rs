@@ -88,6 +88,70 @@ pub fn spawn_background_fonts(ctx: egui::Context) {
     }
 }
 
+/// Add the fonts installed on this machine, when the local web build links them (`local-fonts/`, see
+/// `xtask web-fonts`). Only the first call does anything.
+pub fn spawn_local_fonts(ctx: egui::Context) {
+    thread_local!(static STARTED: Cell<bool> = const { Cell::new(false) });
+    if STARTED.with(|s| s.replace(true)) {
+        return;
+    }
+    wasm_bindgen_futures::spawn_local(async move {
+        let Ok(index) = fetch("local-fonts/index.txt", "", STARTUP_TIMEOUT_MS).await else { return };
+        let queue: Rc<Vec<String>> = Rc::new(String::from_utf8_lossy(&index).lines().map(|name| format!("local-fonts/{name}")).collect());
+        let next = Rc::new(Cell::new(0usize));
+        for _ in 0..BACKGROUND_PARALLEL {
+            let (queue, next, ctx) = (queue.clone(), next.clone(), ctx.clone());
+            wasm_bindgen_futures::spawn_local(async move {
+                loop {
+                    let i = next.get();
+                    next.set(i + 1);
+                    let Some(url) = queue.get(i) else { break };
+                    if let Ok(bytes) = fetch(url, "", BACKGROUND_TIMEOUT_MS).await {
+                        FontDb::global().add_font(bytes);
+                    }
+                    // Not on every face: the menus rebuild each time.
+                    if i % 50 == 0 || i + 1 >= queue.len() {
+                        ctx.request_repaint();
+                    }
+                }
+            });
+        }
+    });
+}
+
+/// The templates and elements linked beside a local build (`local-assets/`): list them with their small pictures.
+pub fn spawn_local_assets(ctx: egui::Context) {
+    thread_local!(static STARTED: Cell<bool> = const { Cell::new(false) });
+    if STARTED.with(|s| s.replace(true)) {
+        return;
+    }
+    wasm_bindgen_futures::spawn_local(async move {
+        let Ok(index) = fetch("local-assets/index.txt", "", STARTUP_TIMEOUT_MS).await else { return };
+        for line in String::from_utf8_lossy(&index).lines() {
+            let mut parts = line.split('\t');
+            let (Some(kind), Some(name), Some(file), Some(thumb)) = (parts.next(), parts.next(), parts.next(), parts.next()) else { continue };
+            let category = parts.next().unwrap_or("Other");
+            if let Ok(bytes) = fetch(&format!("local-assets/{thumb}"), "", BACKGROUND_TIMEOUT_MS).await {
+                brum_ui_egui::local_assets::add(kind == "template", category, name, file, thumb, &bytes);
+                ctx.request_repaint();
+            }
+        }
+    });
+}
+
+/// Fetch a picked asset and hand it to the app.
+pub fn spawn_asset(ctx: egui::Context, template: bool, name: String, file: String) {
+    wasm_bindgen_futures::spawn_local(async move {
+        match fetch(&format!("local-assets/{file}"), "", BACKGROUND_TIMEOUT_MS).await {
+            Ok(bytes) => {
+                brum_ui_egui::local_assets::arrived(template, name, bytes);
+                ctx.request_repaint();
+            }
+            Err(e) => log::warn!("asset {name}: {e}"),
+        }
+    });
+}
+
 /// Fetch one face and add it to the font database. False (and a console warning) on failure.
 async fn load(f: &WebFont, timeout_ms: i32) -> bool {
     let bytes = match fetch(f.url, f.integrity, timeout_ms).await {

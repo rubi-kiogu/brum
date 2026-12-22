@@ -1482,6 +1482,7 @@ dependencies = [
  "craft-geom",
  "craft-image-codecs",
  "craft-pathops",
+ "craft-svg",
  "craft-time",
  "egui",
  "egui_extras",
@@ -3382,7 +3383,6 @@ dependencies = [
 [[package]]
 name = "craft-ui-widgets"
 version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119#e90ddedd477fcfe939ae6d4286bdd11e256cf119"
 dependencies = [
  "craft-behavior",
  "craft-host 0.1.0 (git+https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119)",

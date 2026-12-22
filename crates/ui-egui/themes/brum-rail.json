@@ -6,6 +6,15 @@
   "version": 1,
   "variants": "dark",
   "contrast_intent": "standard",
+  "shape": {
+    "radius": {
+      "control": 14,
+      "button": 16,
+      "surface": 18,
+      "panel": 16,
+      "window": 20
+    }
+  },
   "seeds": {
     "accent": "#7b93e8",
     "neutral": "#2d2825",

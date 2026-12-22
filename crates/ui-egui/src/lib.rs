@@ -30,6 +30,10 @@ pub mod addons;
 pub mod agents;
 pub mod background;
 mod brand;
+pub mod shelf;
+pub mod blocks;
+pub mod local_assets;
+mod templates;
 pub mod canvas;
 pub mod chrome;
 pub mod control;
@@ -140,6 +144,10 @@ pub use services::{DownloadFn, ExistsFn, Inbox, ReadFn, SaveStreamFn, SaveWriteF
 pub use ui_fonts::{configure_ui_fonts, ui_fonts};
 
 pub struct BrumApp {
+    /// The shelf project each open document came from or was saved as (by document uid).
+    pub(crate) shelved: std::collections::HashMap<u64, String>,
+    /// The Home screen's own state.
+    pub(crate) home_state: canvas::HomeState,
     pub session: Session,
     pub ui: UiState,
     pub views: Vec<View>,
@@ -468,3 +476,7 @@ impl BrumApp {
         self.ui_ctx.as_ref().and_then(Host::try_of_ctx).unwrap_or_else(|| self.host.clone())
     }
 }
+
+
+
+

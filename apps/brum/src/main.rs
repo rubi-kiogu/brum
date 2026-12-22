@@ -1102,6 +1102,8 @@ fn main() -> std::process::ExitCode {
                 // runs) keep theirs for the session only, never touching the user's.
                 if prefs_enabled() {
                     app.session.libraries.set_dir(folder("Libraries"));
+                    app.services.blocks = true;
+    app.services.shelf = folder("Shelf").map(|dir| std::sync::Arc::new(brum_ui_egui::shelf::FolderShelf::new(dir.into())) as _);
                 }
                 // Data Recovery copies live next to the preferences too (none for runs without
                 // preferences, such as agents' test runs, unless the recoveryFolder preference is set).

@@ -175,6 +175,11 @@ pub fn switch(app: &mut BrumApp, studio: Studio) -> Result<Value, String> {
             app.run("tool.select", json!({"tool": "selection"})).ok();
         }
     }
+    match studio.note() {
+        Some(note) => app.status(tl!(note).to_string()),
+        // The last studio's note no longer applies.
+        None => app.status(String::new()),
+    }
     Ok(info(studio))
 }
 
@@ -202,11 +207,11 @@ pub(crate) fn command(app: &mut BrumApp, id: &str, p: &Value) -> Option<Result<V
     })
 }
 
-/// The buttons of the switch, with the note of an unfinished studio after them.
+/// The buttons of the switch. An unfinished studio's note goes to the status bar when picked
+/// ([`switch`]), where it can't squeeze the buttons and menus.
 pub(crate) fn switcher(app: &mut BrumApp, ui: &mut egui::Ui) {
     use craft::ui::buttons::ToggleButton;
     use craft::ui::contract::{Bind, Props as _, Show as _};
-    use craft::ui::display::{Shade, Text};
     let current = app.ui.studio;
     let mut chosen = None;
     {
@@ -216,9 +221,6 @@ pub(crate) fn switcher(app: &mut BrumApp, ui: &mut egui::Ui) {
             if on && studio != current {
                 chosen = Some(studio);
             }
-        }
-        if let Some(note) = current.note() {
-            Text::new(tl!(note)).shade(Shade::Muted).show(ui);
         }
     }
     if let Some(studio) = chosen {

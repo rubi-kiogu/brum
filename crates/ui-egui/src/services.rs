@@ -52,6 +52,8 @@ pub type OpenInFn = Box<dyn FnMut(&str) -> Result<bool, String>>;
 /// color picker are the framework host's.
 #[derive(Default)]
 pub struct Services {
+    /// The floating-blocks workspace ([`crate::blocks`]) instead of docked panel columns.
+    pub blocks: bool,
     /// The system clipboard (desktop). Without it (tests, the web before its host sets one) copies
     /// stay inside the app.
     pub clipboard: Option<Box<dyn ClipboardBackend>>,
@@ -125,6 +127,8 @@ pub struct Services {
     /// Where Data Recovery keeps its copies when not in a folder (the web's browser storage;
     /// tests): installed into the session ([`brum_engine::cmd::recovery`]).
     pub recovery_store: Option<std::sync::Arc<dyn brum_engine::cmd::recovery::RecoveryStore>>,
+    /// Saved projects, libraries and the web's preferences, kept on this device ([`crate::shelf`]).
+    pub shelf: Option<std::sync::Arc<dyn crate::shelf::Shelf>>,
     /// File → Print: the system's printers and print queue (desktop), the browser's print dialog
     /// (web). Without it Print saves the job as a PDF.
     pub print: Option<Box<dyn print::PrintService>>,

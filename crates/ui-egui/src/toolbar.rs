@@ -547,6 +547,10 @@ fn show_rail(app: &mut BrumApp, ui: &mut Ui, owner: Owner, at: GroupAt, model: &
     };
     let shown = match rail_theme {
         Some(def) => {
+            // The charcoal runs to the foot of the column, however tall the column is than its tools.
+            let foot = egui::Rect::from_min_max(rect.min, egui::pos2(rect.right(), ui.max_rect().bottom().max(rect.bottom())));
+            let round = egui::CornerRadius { nw: 0, ne: 0, sw: 18, se: 18 };
+            ui.painter().rect_filled(foot, round, egui::Color32::from_rgb(0x2d, 0x28, 0x25));
             let scope = ThemeScope::new().theme(def).mode(Mode::Dark);
             // The stack's body is `FnMut` and draws once, so the rail is taken on that call.
             let mut once = Some((rail, footer));

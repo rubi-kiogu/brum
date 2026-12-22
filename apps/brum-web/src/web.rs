@@ -78,6 +78,8 @@ struct Host {
     /// The page's Web Locks for Data Recovery, started once before the first frame: a graphics
     /// restart keeps them, so the tab stays the owner of its recovery area.
     locks: Option<WebLocks>,
+    /// Saved projects, libraries and preferences (IndexedDB), read once before the first frame.
+    shelf: Arc<crate::shelf::WebShelf>,
     /// Graphics restarts so far.
     restarts: u32,
     /// The page hosting the app, when it is hosted (`crate::host`).
@@ -97,6 +99,7 @@ pub fn start() {
         // Fallback fonts the first frame needs (Noto Sans Arabic), fetched while the loading text
         // shows; the rest load in the background once the app runs.
         crate::fonts::load_startup_fonts().await;
+        let shelf = Arc::new(crate::shelf::WebShelf::open().await);
         let inbox = OpenInboxes::default();
         // Files from the hosting page open as the page script's do (`crate::host`).
         let bridge = crate::host::Bridge::connect(&canvas, inbox.page.clone());
@@ -110,6 +113,7 @@ pub fn start() {
             pointers: SharedPointers::default(),
             ctx: crate::keys::ContextSlot::default(),
             locks,
+            shelf,
             restarts: 0,
             bridge,
         };
@@ -146,6 +150,8 @@ async fn run(host: Host, canvas: web_sys::HtmlCanvasElement, moving: Option<Movi
             Box::new(move |cc| {
                 let ctx = &cc.egui_ctx;
                 crate::fonts::spawn_background_fonts(ctx.clone());
+                crate::fonts::spawn_local_fonts(ctx.clone());
+                crate::fonts::spawn_local_assets(ctx.clone());
                 let loss = GraphicsLoss::default();
                 watch_canvas(&page, &loss, ctx);
                 if let Some(rs) = &cc.wgpu_render_state {
@@ -160,7 +166,7 @@ async fn run(host: Host, canvas: web_sys::HtmlCanvasElement, moving: Option<Movi
                 }
                 // PLAN: assumed `SharedPointers::pen(&self) -> PenSource` (shell-w13's `pencil.rs`), in place of `stylus()`.
                 let pen = host.pointers.borrow().pen();
-                let mut services = services(host.inbox.clone(), host.place_inbox.clone(), host.locks.clone(), ctx.clone());
+                let mut services = services(host.inbox.clone(), host.place_inbox.clone(), host.locks.clone(), host.shelf.clone(), ctx.clone());
                 let spec =
                     brum_ui_egui::stylus::share_pen(InstallSpec::new(ShellInfo::current(), Arc::new(SystemWindows)), &mut services, Some(pen));
                 // The interface faces the page serves are fetched by the stack as text needs them.
@@ -201,13 +207,11 @@ async fn run(host: Host, canvas: web_sys::HtmlCanvasElement, moving: Option<Movi
                         BrumApp::new(Session::new(), services).with_control(control_rx)
                     }
                 };
-                // The studio is the one preference the web build keeps: the browser has no settings file.
-                let saved = local_storage().ok().and_then(|s| s.get_item(STUDIO_KEY).ok().flatten());
-                if let Some(studio) = &saved {
-                    app.run("app.studio", serde_json::json!({ "studio": studio })).ok();
+                if kept.is_none() {
+                    brum_ui_egui::shelf::restore_state(&mut app);
                 }
                 app.adopt_context(ctx);
-                Ok(Box::new(WebShell { app: Some(app), host, canvas: page, loss, dropped: FileDrops::default(), studio: saved }))
+                Ok(Box::new(WebShell { app: Some(app), host, canvas: page, loss, dropped: FileDrops::default(), state: Vec::new(), checked: 0.0 }))
             }),
         )
         .await;
@@ -444,8 +448,9 @@ struct WebShell {
     canvas: web_sys::HtmlCanvasElement,
     loss: GraphicsLoss,
     dropped: FileDrops,
-    /// The studio last written to browser storage.
-    studio: Option<String>,
+    /// The preferences last written to the shelf, and when they were last compared (ms).
+    state: Vec<u8>,
+    checked: f64,
 }
 
 impl WebShell {
@@ -477,12 +482,17 @@ impl eframe::App for WebShell {
         }
         let Some(app) = &mut self.app else { return };
         app.tick(ctx);
-        let now = app.studio_id();
-        if self.studio.as_deref() != Some(now) {
-            if let Ok(store) = local_storage() {
-                store.set_item(STUDIO_KEY, now).ok();
+        let now = js_sys::Date::now();
+        if now - self.checked > 2000.0 {
+            self.checked = now;
+            if let Some(bytes) = brum_ui_egui::shelf::saved_state(app)
+                && bytes != self.state
+                && brum_ui_egui::shelf::keep_state(app, bytes.clone()).is_ok()
+            {
+                self.state = bytes;
             }
-            self.studio = Some(now.to_string());
+        } else if ctx.input(|i| !i.events.is_empty()) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(2100));
         }
         embed::logic(ctx, || app.close_decision());
         // A hidden tab runs no UI pass, but its control requests and the host's files still
@@ -552,6 +562,9 @@ impl eframe::App for WebShell {
                 app.status(text);
             }
             app.ui(ui);
+            for (template, name, file) in brum_ui_egui::local_assets::take_wanted() {
+                crate::fonts::spawn_asset(ctx.clone(), template, name, file);
+            }
             // The hosting page hears when unsaved changes appear or go away.
             if let Some(bridge) = &self.host.bridge {
                 bridge.report_dirty(app);
@@ -560,8 +573,10 @@ impl eframe::App for WebShell {
     }
 }
 
-fn services(inbox: OpenInboxes, place_inbox: PlaceInbox, locks: Option<WebLocks>, ctx: egui::Context) -> Services {
+fn services(inbox: OpenInboxes, place_inbox: PlaceInbox, locks: Option<WebLocks>, shelf: Arc<crate::shelf::WebShelf>, ctx: egui::Context) -> Services {
     Services {
+        blocks: true,
+        shelf: Some(shelf),
         // Plug-ins are checked and filters run in workers of their own, off the page.
         plugin_workers: brum_ui_egui::plugin_runs::workers(Box::new(crate::plugin_workers::PageWorkers { ctx })),
         // A download that couldn't be started, or a save the hosting page couldn't be sent, fails
@@ -588,7 +603,6 @@ struct BrowserStore {
 }
 
 const RECOVERY_PREFIX: &str = "brum-recovery/";
-const STUDIO_KEY: &str = "brum-studio";
 
 fn js_err(e: wasm_bindgen::JsValue) -> String {
     format!("{e:?}")
@@ -623,11 +637,32 @@ impl RecoveryStore for BrowserStore {
         Some((js_sys::Date::now() / 1000.0) as i64)
     }
     fn announce(&self, area: &str) -> Option<Hold> {
-        self.locks.as_ref()?.hold(area)
+        let hold = self.locks.as_ref()?.hold(area)?;
+        forget_heartbeat_on_leave(area);
+        Some(hold)
     }
     fn announced(&self, area: &str) -> Option<bool> {
         self.locks.as_ref().map(|l| l.held(area))
     }
+}
+
+/// When the page goes (closed or reloaded), drop `area`'s heartbeat so the next load offers its
+/// copies at once. Only for a tab that holds a Web Lock: other tabs still see it as running by the
+/// lock, and the browser releases the lock with the page.
+fn forget_heartbeat_on_leave(area: &str) {
+    let key = format!("{RECOVERY_PREFIX}{area}/heartbeat");
+    let gone = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
+        if let Ok(s) = local_storage() {
+            // If this fails the heartbeat goes stale by itself.
+            let _ = s.remove_item(&key);
+        }
+    });
+    if let Some(window) = web_sys::window() {
+        use wasm_bindgen::JsCast as _;
+        let _ = window.add_event_listener_with_callback("pagehide", gone.as_ref().unchecked_ref());
+    }
+    // The listener lives as long as the page.
+    gone.forget();
 }
 
 /// A file the app would download, kept in the page instead: by the page's script when it captures

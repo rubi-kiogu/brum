@@ -9,20 +9,29 @@ use craft::ui::fonts::{Family, FontFetcher, FontRef, I18nScripts, SEMIBOLD, UiFo
 
 use crate::i18n::{Lang, LangExt};
 
+mod season {
+    include!(concat!(env!("OUT_DIR"), "/season.rs"));
+}
+
 const DM_SANS: &[u8] = include_bytes!("../../../assets/fonts/DMSans-Regular.ttf");
 const DM_SANS_BOLD: &[u8] = include_bytes!("../../../assets/fonts/DMSans-Bold.ttf");
 
 /// The interface fonts configuration. Characters no face covers are looked up in the installed
 /// system fonts on native; the web build has the faces its server offers instead.
 pub fn ui_fonts() -> UiFonts<'static> {
+    // The Season faces where this machine has them (see build.rs), else DM Sans.
+    let [text, strong, heading] = season::FACES.unwrap_or([DM_SANS, DM_SANS_BOLD, DM_SANS_BOLD]);
     // DM Sans heads the interface text; the framework's Inter and the craft faces cover what it lacks.
     let fonts = UiFonts::new(&I18nScripts)
-        .app_face("DMSans-Regular", egui::FontData::from_static(DM_SANS), &[FontRef::proportional()])
-        .app_face("DMSans-Bold", egui::FontData::from_static(DM_SANS_BOLD), &[FontRef::named(SEMIBOLD)])
+        .app_face("Brum-Text", egui::FontData::from_static(text), &[FontRef::proportional()])
+        .app_face("Brum-Strong", egui::FontData::from_static(strong), &[FontRef::named(SEMIBOLD)])
+        .app_face("Brum-Title", egui::FontData::from_static(heading), &[FontRef::named(crate::theme::TITLE)])
+        .app_face("DMSans-Regular", egui::FontData::from_static(DM_SANS), &[FontRef::proportional(), FontRef::named(SEMIBOLD), FontRef::named(crate::theme::TITLE)])
         .craft_faces(brum_text::INTERFACE_FACES)
         .craft_faces(brum_text::CRAFT_FONTS)
         .family(Family::monospace())
-        .family(Family::named(SEMIBOLD).weight(600));
+        .family(Family::named(SEMIBOLD).weight(600))
+        .family(Family::named(crate::theme::TITLE).weight(600));
     #[cfg(not(target_arch = "wasm32"))]
     {
         fonts.on_demand(Arc::new(craft::ui::fonts::SystemCandidates))

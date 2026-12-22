@@ -100,18 +100,25 @@ fn leading(ui: &mut Ui, app: &mut BrumApp) {
     let before = home;
     // The title bar's Home has no rule after it, as an options bar's `BarHome` does. It is a small control: its square
     // and glyph take the small sizes (`size.control.sm`, `size.icon.glyph_sm`).
-    ToggleButton::new(tl!("Home"), Bind::bound(&mut home)).icon(IconSpec::svg(IconId::new("home"))).icon_only().size(ControlSize::Sm).show(ui);
+    ToggleButton::new(tl!("Home"), Bind::bound(&mut home)).icon(IconSpec::svg(IconId::new("home"))).size(ControlSize::Sm).show(ui);
     if home != before {
         app.run("app.home", json!({})).ok();
     }
-    // With the macOS menu bar the menus are at the top of the screen instead. General › Alt Key Selects the Menu Bar
-    // decides whether a lone Alt and Alt with a letter reach this bar; F10 and clicks reach it either way.
+    if app.services.native_menu.is_none() {
+        menu_bar(app, ui);
+    }
+    crate::studio::switcher(app, ui);
+}
+
+/// The menus, in the title bar or in Brum's navbar.
+pub(crate) fn menu_bar(app: &mut BrumApp, ui: &mut Ui) {
+    // General › Alt Key Selects the Menu Bar decides whether a lone Alt and Alt with a letter reach this bar; F10 and
+    // clicks reach it either way.
     let alt_keys = app.session.prefs.alt_selects_menu_bar;
-    if app.services.native_menu.is_none() && MenuBarUi::new(&app.menus.laid).alt_keys(alt_keys).show(ui).opened {
+    if MenuBarUi::new(&app.menus.laid).alt_keys(alt_keys).show(ui).opened {
         // A menu opened: File › Scripts lists the Scripts folder as it is now.
         crate::scripts_menu::refresh(app, ui.ctx());
     }
-    crate::studio::switcher(app, ui);
 }
 
 /// The end of the bar: each ranked control in a row of its own, which the fitted title bar gives up whole, lowest rank

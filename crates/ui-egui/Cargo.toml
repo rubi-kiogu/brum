@@ -20,6 +20,7 @@ bundled-fonts = ["brum-engine/bundled-fonts"]
 interface-fonts = []
 
 [dependencies]
+craft-svg = { workspace = true, features = ["draw"] }
 craft = { workspace = true, features = [
     "ui",
     "automation",

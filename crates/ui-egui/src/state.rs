@@ -659,6 +659,8 @@ pub struct UiState {
     pub toolbar_advanced: bool,
     /// The studio (Vector, Pixel, Layout) that picks the tool rail and panels; see [`crate::studio`].
     pub studio: crate::studio::Studio,
+    /// The floating panel blocks open in each studio.
+    pub blocks: crate::blocks::Blocks,
     /// The Vector panel arrangement as it was when the app left Vector, put back exactly on return.
     pub studio_dock: Option<std::sync::Arc<craft::behavior::dock::Workspace<String>>>,
     /// The Motion studio's playhead, controls and preview; session state, never saved.
@@ -1566,6 +1568,7 @@ impl Default for UiState {
     /// The interface of a first start.
     fn default() -> Self {
         Self {
+            blocks: Default::default(),
             legacy_language: None,
             legacy_window: None,
             brightness: Brightness::MediumDark,

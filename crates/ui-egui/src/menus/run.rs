@@ -144,6 +144,9 @@ pub fn run_ui_command(app: &mut BrumApp, id: &str, p: &Value) -> Option<Result<V
     if let Some(r) = crate::studio::command(app, id, p) {
         return Some(r);
     }
+    if let Some(r) = crate::shelf::command(app, id, p) {
+        return Some(r);
+    }
     if id == "app.language" {
         let lang = p.get("lang").and_then(Value::as_str).unwrap_or("");
         let value = if lang.eq_ignore_ascii_case("auto") {
@@ -229,6 +232,10 @@ fn run_ui_part1(app: &mut BrumApp, id: &str, p: &Value) -> Option<Result<Value, 
         // format's options dialog ask first.
         // A confined request sees the document's own file, and the folder a save suggests, only
         // inside its read roots.
+        // The web keeps Save on this device; Save As and Save a Copy download a file.
+        "file.save" if io::is_web(app) && app.services.shelf.is_some() && p.get("path").is_none_or(Value::is_null) => {
+            crate::shelf::save_project(app)
+        }
         "file.save" | "file.saveAs" | "file.saveCopy" | "file.saveAsTemplate" => {
             let mode = match id {
                 "file.save" => SaveMode::Save,

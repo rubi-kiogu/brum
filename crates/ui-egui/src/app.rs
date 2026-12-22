@@ -117,6 +117,8 @@ impl BrumApp {
         // PLAN: the hosts (hub-w3) replace `host` with the one they build (files, settings, jobs); every frame installs it through `frame_input`.
         let host = Arc::new(Host::builder(app_info()).i18n(i18n::shared()).build());
         Self {
+            shelved: Default::default(),
+            home_state: Default::default(),
             session,
             ui: UiState::default(),
             views,
@@ -556,7 +558,8 @@ impl BrumApp {
         let native_ppp = self.ui_ctx.as_ref().map_or(1.0, |ctx| ctx.pixels_per_point() / ctx.zoom_factor());
         // The canvas steps through the zoom stops of the current window's display.
         // The runtime mirrors the interface, egui's own widgets included, when the root runs right to left.
-        let root = root_env(&self.session.prefs, native_ppp, self.print_ppi()).direction(self.ui_direction());
+        let mut root = root_env(&self.session.prefs, native_ppp, self.print_ppi()).direction(self.ui_direction());
+        root.tab_toggles_chrome = !menus::home_showing(self);
         FrameInput::new(root).commands(menus::model::command_input(self)).host(self.host.clone())
     }
 
@@ -714,6 +717,25 @@ impl BrumApp {
         {
             // Keep the status bar's progress moving and pick the result up when it arrives.
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        while let Some(error) = self.services.shelf.as_ref().and_then(|s| s.take_error()) {
+            // A failed write means what was "saved on this device" may not be there: count those
+            // documents as unsaved again, so closing one still asks.
+            for uid in self.shelved.keys().copied().collect::<Vec<_>>() {
+                if let Some(document) = self.session.document_mut(uid) {
+                    document.mark_unsaved();
+                }
+            }
+            // One save writes several entries; the same words are only worth saying once.
+            let id = egui::Id::unique("shelf-error-said");
+            let now = ctx.input(|i| i.time);
+            let said = ctx.data(|d| d.get_temp::<(String, f64)>(id));
+            if said.is_some_and(|(words, at)| words == error && now - at < 10.0) {
+                continue;
+            }
+            ctx.data_mut(|d| d.insert_temp(id, (error.clone(), now)));
+            self.status(error.clone());
+            toast::post(ctx, &WindowKey::main(), Toast::new(error).timeout(None));
         }
         if let Some(wait) = recovery::frame(self, now) {
             // The timer and heartbeat run in an idle window too.
@@ -878,10 +900,15 @@ impl BrumApp {
         let mut control_bar_place = chrome::control_bar_place(&self.ui);
         // PLAN: assumed `chrome::window_title(&BrumApp) -> String` (shell-01 A1 names the call, no row gives its signature; shell-w9).
         let window_title = chrome::window_title(self);
+        // A document that opened, closed or became active since Home was chosen replaces it.
+        if self.ui.home.is_some_and(|k| k != menus::home_key(self)) {
+            self.ui.home = None;
+        }
+        let at_home = menus::home_showing(self);
         let shell = AppShell::new(WindowKey::main())
-            .title_bar_if(true, |_| None, chrome::app_bar)
+            .title_bar_if(!self.services.blocks, |_| None, chrome::app_bar)
             .options_bar(
-                self.ui.control_bar,
+                self.ui.control_bar && !at_home && (!self.services.blocks || self.ui.studio == crate::studio::Studio::Pixel),
                 |_| None,
                 |ui, _cx, app: &mut BrumApp| {
                     chrome::control_bar(app, ui);
@@ -889,14 +916,14 @@ impl BrumApp {
             )
             .options_place(Bind::bound(&mut control_bar_place))
             .status(
-                self.ui.status_bar,
+                self.ui.status_bar && !at_home,
                 |_| None,
                 |ui, _cx, app: &mut BrumApp| {
                     chrome::status_bar(app, ui);
                 },
             )
             .bottom(
-                Slot::new(chrome::HINT_SLOT).visible(self.ui.help_bar),
+                Slot::new(chrome::HINT_SLOT).visible(self.ui.help_bar && !at_home && !self.services.blocks),
                 |_| None,
                 |ui, _cx, app: &mut BrumApp| {
                     chrome::hint_bar(app, ui);
@@ -906,8 +933,39 @@ impl BrumApp {
             .screen_mode(Bind::given(given))
             .allow_reveal(!self.ui.presenting())
             .body(|ui, cx, app: &mut BrumApp| {
-                panel_docking::show(app, ui, cx.shell().as_ref());
+                crate::blocks::clear_dock(app);
+                crate::local_assets::deliver(app);
+                if app.services.blocks && app.ui.screen_mode < 3 {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    crate::blocks::navbar(app, ui);
+                }
+                let area = ui.available_rect_before_wrap();
+                if menus::home_showing(app) {
+                    crate::type_editing::keep_marked_text(app);
+                    let full = ui.available_rect_before_wrap();
+                    canvas::home_screen(app, ui, full);
+                } else {
+                    let room = crate::blocks::reserve(app, area);
+                    let mut docked = ui.new_child(egui::UiBuilder::new().max_rect(room).layout(*ui.layout()));
+                    docked.set_clip_rect(room.intersect(ui.clip_rect()));
+                    panel_docking::show(app, &mut docked, cx.shell().as_ref());
+                    ui.allocate_rect(area, egui::Sense::hover());
+                    crate::blocks::show(app, ui.ctx(), area);
+                }
+                // Screens ease into each other: the new one comes up from paper.
+                let id = egui::Id::new(("screen", menus::home_showing(app)));
+                let last = egui::Id::new("screen-shown");
+                if ui.ctx().data(|d| d.get_temp::<egui::Id>(last)) != Some(id) {
+                    ui.ctx().data_mut(|d| d.insert_temp(last, id));
+                    ui.ctx().animate_bool_with_time(id, false, 0.0);
+                }
+                let shown = ui.ctx().animate_bool_with_time(id, true, 0.3);
+                if shown < 1.0 {
+                    let paper = egui::Color32::from_rgb(0xf5, 0xf1, 0xea).gamma_multiply(1.0 - shown);
+                    ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("veil"))).rect_filled(area, egui::CornerRadius::ZERO, paper);
+                }
                 crate::place::window_files(app, ui);
+                crate::theme::focus_ring(ui.ctx());
             });
         // The shell shows the window's dialogs under these words. Temporary: removed once the craft-libs pin includes
         // storytold/craft-libs#4891 and #5291 (`dialogs::shell_words`).
@@ -1059,7 +1117,8 @@ pub(crate) fn root_env(prefs: &brum_engine::Prefs, native_ppp: f32, print: Optio
     // The Layers Objects search field fills the filter bar up to its Filter button, as production's did.
     root.values.set(ObjectsSearch::Fill);
     // The menu bar's titles are menu rows with the control padding (`space.pad.control`) on each side of the text.
-    root.values.set(MenuTitleLook::Row);
+    // Brum rounds the title under the pointer like a button.
+    root.values.set(if theme::is_brum(prefs) { MenuTitleLook::Button } else { MenuTitleLook::Row });
     root.values.set(MenuTitlePad::Control);
     // The title bar and the panel headers keep the arrow, over the menu titles too, as production's did.
     root.values.set(MoveBandCursor::Arrow);

@@ -249,3 +249,7 @@ egui_extras = { git = "https://github.com/storytold/egui.git", rev = "600b52a40c
 egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "600b52a40c0198f45567e3768eb359182aae7675" }
 eframe = { git = "https://github.com/storytold/egui.git", rev = "600b52a40c0198f45567e3768eb359182aae7675" }
 winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }
+
+# Menu rows with rounded corners: see vendor/craft-ui-widgets/Cargo.toml.
+[patch."https://github.com/storytold/craft-libs"]
+craft-ui-widgets = { path = "vendor/craft-ui-widgets" }

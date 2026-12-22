@@ -26,6 +26,36 @@ pub(crate) fn image() -> Arc<ColorImage> {
     IMAGE.get_or_init(|| Arc::new(decode())).clone()
 }
 
+const ISOTYPE: &str = include_str!("../../../public/brand/brum-iso.svg");
+const LOGO: &str = include_str!("../../../public/brand/brum-logo-h.svg");
+
+/// Which of the brand's drawings.
+#[derive(Clone, Copy)]
+pub(crate) enum Mark {
+    /// The star.
+    Isotype,
+    /// The star with the word, side by side.
+    Horizontal,
+}
+
+/// The brand's own drawing in `colour`, `height` pixels tall (transparent if it couldn't be drawn).
+pub(crate) fn mark(mark: Mark, colour: Color32, height: u32) -> ColorImage {
+    use craft_svg::tree::draw::resvg;
+    let svg = match mark {
+        Mark::Isotype => ISOTYPE,
+        Mark::Horizontal => LOGO,
+    };
+    let svg = svg.replace("#feed9d", &format!("#{:02x}{:02x}{:02x}", colour.r(), colour.g(), colour.b()));
+    let blank = || ColorImage::filled([1, 1], Color32::TRANSPARENT);
+    let Ok(tree) = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()) else { return blank() };
+    let size = tree.size();
+    let scale = height as f32 / size.height();
+    let width = (size.width() * scale).ceil() as u32;
+    let Some(mut pixels) = resvg::tiny_skia::Pixmap::new(width, height) else { return blank() };
+    resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixels.as_mut());
+    ColorImage::from_rgba_premultiplied([width as usize, height as usize], pixels.data())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

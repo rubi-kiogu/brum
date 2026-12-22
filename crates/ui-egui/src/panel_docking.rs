@@ -401,6 +401,9 @@ fn cascaded_float_rect(layout: &Layout<String>, space: &FloatSpace<String>, size
 /// open flyout of an iconic column? The Window menu checks these.
 pub(crate) fn showing(ui: &UiState, panel: &str) -> bool {
     let layout = layout_of(ui);
+    if ui.blocks.on && crate::blocks::takes(panel) && floating_window(layout, panel).is_none() {
+        return crate::blocks::is_open(ui, panel);
+    }
     let id = panel.to_owned();
     if layout.opens_in_flyout(&id) { ui.open_panel.as_deref() == Some(panel) } else { layout.panel_state(&id) == PanelState::Front }
 }
@@ -427,6 +430,11 @@ fn first_dock_panel(layout: &Layout<String>, except: &str) -> Option<String> {
 pub(crate) fn command(app: &mut BrumApp, id: &str, params: &Value) -> Option<Result<Value, String>> {
     Some(match id {
         "window.panel" => show_panel(app, params),
+        "window.panel.close" if app.ui.blocks.on && params["panel"].as_str().is_some_and(|p| crate::blocks::takes(p) && crate::blocks::is_open(&app.ui, p)) => {
+            let panel = params["panel"].as_str().unwrap_or_default();
+            crate::blocks::set_open(app, panel, false);
+            Ok(json!({"closed": [panel]}))
+        }
         "window.collapseDock" => crate::menus::opt_bool(params, "collapsed").and_then(|c| collapse_dock(app, c)),
         "window.panels.peek" => peek::command(app, params),
         "window.panel.cycleOptions" => sizes::command(app, params),
@@ -514,6 +522,10 @@ fn show_panel(app: &mut BrumApp, params: &Value) -> Result<Value, String> {
 fn place_panel(app: &mut BrumApp, panel: &str) -> Result<Value, String> {
     let was_visible = visible(app, panel);
     show_panels(app);
+    if app.ui.blocks.on && crate::blocks::takes(panel) && floating_window(layout_of(&app.ui), panel).is_none() {
+        crate::blocks::set_open(app, panel, !was_visible);
+        return Ok(json!({"open": (!was_visible).then_some(panel)}));
+    }
     let id = panel.to_owned();
     let layout = layout_of(&app.ui);
     if layout.opens_in_flyout(&id) {
@@ -1490,8 +1502,8 @@ pub(crate) fn show(app: &mut BrumApp, ui: &mut egui::Ui, shell: Option<&craft::u
                 .panel_menu_always(true)
                 .panel_menu_icon(IconId::new("menu"))
                 .floating_rounded_body(true)
-                .tab_look(PanelTabLook::Block)
-                .column_cards(ColumnCards::Stepped)
+                .tab_look(PanelTabLook::Underline)
+                .column_cards(ColumnCards::All)
                 .flush_docks(true),
         )
         .hide(hide)

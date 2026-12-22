@@ -24,6 +24,11 @@ pub fn run(root: &Path) -> Result<(), String> {
 }
 
 fn run_with(root: &Path, craft_fonts: Option<PathBuf>, staging: Option<PathBuf>) -> Result<(), String> {
+    if let Some(staging) = &staging {
+        let found = local_fonts(staging)?;
+        println!("web-fonts: linked {found} font(s) installed on this machine");
+        println!("web-fonts: linked {} local asset file(s)", local_assets(staging)?);
+    }
     let Some(dir) = craft_fonts else { return Ok(()) };
     // Relative like build.rs: from the workspace root, not the directory Trunk runs hooks in.
     let dir = if dir.is_absolute() { dir } else { root.join(dir) };
@@ -36,6 +41,77 @@ fn run_with(root: &Path, craft_fonts: Option<PathBuf>, staging: Option<PathBuf>)
     let served = serve(&root.join("crates/text/web-fonts.txt"), &dir, &staging, None)?;
     println!("web-fonts: published {served} interface font(s) into {}", staging.join(SERVED_URL).display());
     Ok(())
+}
+
+/// Larger files are the system's CJK and emoji collections: too big to hand a browser tab.
+const LOCAL_FONT_MAX: u64 = 12 << 20;
+
+/// Link this machine's installed fonts into the site's `local-fonts/` folder, with their names in `index.txt`, so the
+/// local web build offers them. Links, not copies: nothing leaves the machine or enters the repository.
+fn local_fonts(site: &Path) -> Result<usize, String> {
+    let out = site.join("local-fonts");
+    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let mut dirs = vec![PathBuf::from("/Library/Fonts"), PathBuf::from("/System/Library/Fonts")];
+    if let Some(home) = std::env::var_os("HOME") {
+        dirs.insert(0, PathBuf::from(home).join("Library/Fonts"));
+    }
+    let mut names = Vec::new();
+    let mut seen = 0;
+    while let Some(dir) = dirs.get(seen).cloned() {
+        seen += 1;
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for path in entries.flatten().map(|e| e.path()) {
+            if path.is_dir() {
+                dirs.push(path);
+                continue;
+            }
+            let extension = path.extension().and_then(|x| x.to_str()).unwrap_or_default().to_ascii_lowercase();
+            let fits = std::fs::metadata(&path).is_ok_and(|m| m.len() <= LOCAL_FONT_MAX);
+            if !matches!(extension.as_str(), "ttf" | "otf" | "ttc") || !fits {
+                continue;
+            }
+            let name = format!("{}.{extension}", names.len());
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&path, out.join(&name)).map_err(|e| format!("{}: {e}", path.display()))?;
+            #[cfg(not(unix))]
+            std::fs::copy(&path, out.join(&name)).map_err(|e| format!("{}: {e}", path.display()))?;
+            names.push(name);
+        }
+    }
+    std::fs::write(out.join("index.txt"), names.join("\n")).map_err(|e| e.to_string())?;
+    Ok(names.len())
+}
+
+/// Link the templates and elements kept on this machine (`BRUM_ASSETS_DIR`, else the app's data folder) into the
+/// site's `local-assets/`, so the local web build offers them. Links, as for the fonts.
+fn local_assets(site: &Path) -> Result<usize, String> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let Some(source) = std::env::var_os("BRUM_ASSETS_DIR").map(PathBuf::from).or_else(|| home.map(|h| h.join("Library/Application Support/Brum/assets"))) else {
+        return Ok(0);
+    };
+    let Ok(index) = std::fs::read_to_string(source.join("index.txt")) else { return Ok(0) };
+    let out = site.join("local-assets");
+    let mut files: Vec<&str> = index.lines().flat_map(|line| line.split('\t').skip(2).take(2)).collect();
+    files.sort_unstable();
+    files.dedup();
+    files.push("index.txt");
+    let mut linked = 0;
+    for file in files {
+        // Only names inside the folder.
+        if Path::new(file).components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
+            continue;
+        }
+        let to = out.join(file);
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(source.join(file), &to).map_err(|e| format!("{file}: {e}"))?;
+        #[cfg(not(unix))]
+        std::fs::copy(source.join(file), &to).map_err(|e| format!("{file}: {e}"))?;
+        linked += 1;
+    }
+    Ok(linked)
 }
 
 /// Where the site serves the interface font stack's faces: the URL prefix `crates/text/build.rs`

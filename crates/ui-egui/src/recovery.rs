@@ -97,7 +97,50 @@ pub fn offer(app: &mut BrumApp) -> bool {
         return false;
     }
     app.recovery.offered = left;
+    // With a Home screen that lists them, the copies wait there: no dialogs stacked over the start.
+    if app.services.shelf.is_some() {
+        app.ui.home = Some(crate::menus::home_key(app));
+        return true;
+    }
     ask(app)
+}
+
+/// The copies waiting on Home, one row per document title: the newest copy's `file.recovery.list`
+/// row and the files of all copies of that title, newest first.
+pub(crate) fn waiting(app: &BrumApp) -> Vec<(Value, Vec<String>)> {
+    let mut copies: Vec<&Value> = app.recovery.offered.iter().collect();
+    copies.sort_by_key(|c| std::cmp::Reverse(c["saved"].as_u64()));
+    let mut out: Vec<(Value, Vec<String>)> = Vec::new();
+    for copy in copies {
+        let file = copy["file"].as_str().unwrap_or_default().to_string();
+        match out.iter_mut().find(|(c, _)| c["title"] == copy["title"]) {
+            Some((_, files)) => files.push(file),
+            None => out.push((copy.clone(), vec![file])),
+        }
+    }
+    out
+}
+
+/// Recovers or discards the copy `file` picked on Home.
+pub(crate) fn resolve(app: &mut BrumApp, file: &str, discard: bool) {
+    let id = if discard { "file.recovery.discard" } else { "file.recovery.restore" };
+    app.recovery.offered.retain(|c| c["file"] != file);
+    match app.run(id, json!({ "file": file })) {
+        Ok(r) => {
+            if discard {
+                app.recovery.discarded += 1;
+            }
+            for restored in r["restored"].as_array().into_iter().flatten() {
+                let opened = restored_notes(app, restored);
+                app.recovery.restored.push(opened);
+                app.ui.home = None;
+            }
+            let failed = r["failed"].as_array().into_iter().flatten();
+            app.recovery.errors.extend(failed.filter_map(|f| f["error"].as_str()).map(str::to_string));
+        }
+        Err(e) => app.recovery.errors.push(e),
+    }
+    finish(app);
 }
 
 /// Start a recovery copy of every document that needs one when the interval has passed since the
