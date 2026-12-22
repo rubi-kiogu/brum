@@ -1,0 +1,13 @@
+[package]
+name = "brum-pixel"
+description = "Brum pixel editing: a tiled Surface, brush, fill, selection regions and adjustments. No UI, no document."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+image = { workspace = true }

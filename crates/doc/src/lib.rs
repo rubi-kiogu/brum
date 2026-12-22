@@ -183,6 +183,17 @@ pub use records::{ImageBlob, MaskEdit, NewArtIds, SavedSelection, SavedView, Svg
 pub use stored_art::{StoredPlace, StoredRoot};
 pub use units::{ColorMode, Unit, arithmetic_signs, ascii_digits, ascii_digits_one_number, decimal_point, finite_in_every_unit, parse_number};
 
+/// The Pixel studio's selection: a rectangle or an ellipse in document space. It limits the pixel brush, fill
+/// and adjustments, is saved with the document and is an undo step.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PixelSelection {
+    pub ellipse: bool,
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Document {
     pub version: u32,
@@ -219,6 +230,9 @@ pub struct Document {
     /// (and not written) until something is animated.
     #[serde(default, skip_serializing_if = "skip::is_default")]
     pub motion: Shared<motion::Motion>,
+    /// The Pixel studio's selection, absent (and not written) when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pixel_selection: Option<PixelSelection>,
     #[serde(default)]
     pub swatch_groups: Shared<Vec<SwatchGroup>>,
     #[serde(default)]

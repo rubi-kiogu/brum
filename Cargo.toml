@@ -78,6 +78,8 @@ craft-nightly = { git = "https://github.com/storytold/craft-libs", rev = "e90dde
 # internal
 brum-color = { path = "crates/color" }
 brum-doc = { path = "crates/doc" }
+# Pixel editing: tiled surface, brush, fill, adjustments (no UI).
+brum-pixel = { path = "crates/pixel" }
 brum-brush = { path = "crates/brush" }
 brum-trace = { path = "crates/trace" }
 # Without its default `bundled-fonts`: a crate that wants the fonts asks for them (the apps and

@@ -102,6 +102,7 @@ pub static ICONS: &[(&str, &[u8])] = &[
     ("br-group-select", include_bytes!("../../../assets/icons/br-group-select.svg")),
     ("br-guide-horizontal", include_bytes!("../../../assets/icons/br-guide-horizontal.svg")),
     ("br-guide-vertical", include_bytes!("../../../assets/icons/br-guide-vertical.svg")),
+    ("br-pixel-layer", include_bytes!("../../../assets/icons/br-pixel-layer.svg")),
     ("br-help", include_bytes!("../../../assets/icons/br-help.svg")),
     ("br-join", include_bytes!("../../../assets/icons/br-join.svg")),
     ("br-join-bevel", include_bytes!("../../../assets/icons/br-join-bevel.svg")),

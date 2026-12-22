@@ -15,6 +15,7 @@ testing = []
 craft-geom = { workspace = true }
 brum-color = { workspace = true }
 brum-doc = { workspace = true }
+brum-pixel = { workspace = true }
 brum-brush = { workspace = true }
 craft-pathops = { workspace = true }
 brum-effects = { workspace = true }

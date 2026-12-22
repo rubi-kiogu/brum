@@ -35,6 +35,7 @@ pub mod params;
 pub mod pathtype;
 pub mod pen;
 pub mod pie;
+pub mod pixel;
 pub mod place;
 pub mod printtiling;
 pub mod quickpen;
@@ -410,6 +411,11 @@ pub fn create(id: &str) -> Box<dyn Tool> {
         "dimension" => Box::new(dimension::DimensionTool::default()),
         "type" | "areaType" | "typeOnPath" | "verticalType" | "verticalAreaType" | "verticalTypeOnPath" => Box::new(text::TypeTool::new(id)),
         "rectangle" | "roundedRectangle" | "ellipse" | "polygon" | "star" | "lineSegment" => Box::new(shape::ShapeTool::new(id)),
+        pixel::BRUSH => Box::new(pixel::PixelTool::new(pixel::BRUSH)),
+        pixel::ERASER => Box::new(pixel::PixelTool::new(pixel::ERASER)),
+        pixel::FILL => Box::new(pixel::PixelTool::new(pixel::FILL)),
+        pixel::RECT => Box::new(pixel::PixelTool::new(pixel::RECT)),
+        pixel::ELLIPSE => Box::new(pixel::PixelTool::new(pixel::ELLIPSE)),
         circle::ID => Box::new(circle::CircleTool::default()),
         curvature_circle::ID => Box::new(curvature_circle::CurvatureCircleTool::default()),
         quickpen::ID => Box::new(quickpen::QuickPenTool::default()),

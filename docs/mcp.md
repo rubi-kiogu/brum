@@ -6159,6 +6159,23 @@ can an object that is not a match. It is not an undo step. A Shift-drag that sta
 it with the selection, and leaves it in the Global Edit. Source: [Update assets quickly with Global
 Edit](https://helpx.adobe.com/ph_fil/illustrator/how-to/global-editing-sensei.html).
 
+## Pixel studio
+
+The Pixel studio paints on pixel layers. A pixel layer is an image object whose key starts with `px-`; it sits in the
+same layer tree as the vector art, and every edit below is one undo step. A saved file holds it as an ordinary PNG
+image, so a build without the Pixel studio opens it as an image. Layers are at most 4096 pixels a side and 4 megapixels
+on the web build (12 on desktop); a larger new layer is made smaller and stretched, and the reply says so.
+
+| Command | Parameters | What it does |
+| --- | --- | --- |
+| `pixel.newLayer` | `{width?, height?, x?, y?, name?, color?}` | An empty pixel layer at the top of the layer tree. |
+| `pixel.stroke` | `{points: [[x, y, pressure?], …], size, hardness, opacity, color?, erase?, preview?, id?}` | A round brush stroke (the eraser with `erase`). With no pixel layer selected it makes one over the first artboard. `preview: true` is for a tool's drag: it shows the stroke without making the image file. |
+| `pixel.fill` | `{x, y, tolerance, opacity, color?, id?}` | Fills the contiguous area at a document point. |
+| `pixel.select` | `{shape: "rect" \| "ellipse" \| "clear", x, y, width, height}` | Sets or clears the pixel selection. It is part of the document: it is saved with the file and is an undo step. It limits strokes, fills and adjustments; it refuses to limit an edit on a turned or sheared layer, and says so. |
+| `pixel.adjust` | `{kind: "brightnessContrast" \| "hueSaturation" \| "levels" \| "invert", …}` | Applies an adjustment to the pixels at once (not a live adjustment layer), inside the selection when there is one. |
+| `pixel.rasterize` | `{ids?}` | Turns a placed (embedded) image into a pixel layer. |
+| `pixel.info` | `{id?}` | Size, whether it is a pixel layer, tiles in use, the selection and the limits. |
+
 ## Saved selections
 
 Select → Save Selection… keeps the selected objects under a name, in the document: `select.save {name?}` (default

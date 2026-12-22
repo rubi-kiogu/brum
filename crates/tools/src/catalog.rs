@@ -152,6 +152,14 @@ pub const TOOL_GROUPS: &[&[ToolInfo]] = &[
         t("printTiling", "Print Tiling Tool", None, "tool-print-tiling"),
     ],
     &[t("zoom", "Zoom Tool", Some("Z"), "tool-zoom")],
+    // The Pixel studio's own tools (they work only there).
+    &[t("pixelBrush", "Pixel Brush Tool", Some("Alt+B"), "tool-brush")],
+    &[t("pixelEraser", "Pixel Eraser Tool", Some("Alt+E"), "tool-eraser")],
+    &[t("pixelFill", "Pixel Fill Tool", Some("Alt+G"), "tool-bucket")],
+    &[
+        t("pixelRect", "Pixel Rectangle Selection", Some("Alt+M"), "tool-rect"),
+        t("pixelEllipse", "Pixel Ellipse Selection", Some("Alt+L"), "tool-ellipse"),
+    ],
 ];
 
 /// Every tool: the toolbar's, then the add-ons' ([`crate::addons::GROUPS`]).
@@ -181,6 +189,11 @@ const DESCRIPTIONS: &[(&str, &str)] = &[
     ("reflect", "Flips objects across an axis through a reference point."),
     ("scale", "Resizes objects from a reference point."),
     ("shear", "Slants objects from a reference point."),
+    ("pixelBrush", "Paints soft or hard strokes on a pixel layer."),
+    ("pixelEraser", "Rubs out pixels on a pixel layer."),
+    ("pixelFill", "Fills the touching pixels of nearly the same colour."),
+    ("pixelRect", "Selects a rectangle of pixels; the brush, fill and adjustments stay inside it."),
+    ("pixelEllipse", "Selects an ellipse of pixels; the brush, fill and adjustments stay inside it."),
     ("hand", "Moves the view of the document."),
     ("zoom", "Magnifies or reduces the view."),
     ("eyedropper", "Copies the color and other attributes of one object to the selection."),

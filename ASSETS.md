@@ -253,6 +253,7 @@ The rectangle, ellipse and polyline fixtures in `crates/doc/src/blend.rs`, `crat
 | `assets/icons/br-group-select.svg` | Brum contributors | Original work, drawn for Brum | MIT OR Apache-2.0 |  |
 | `assets/icons/br-guide-horizontal.svg` | Brum contributors | Original work, drawn for Brum (a ruler down the left with a line across) | MIT OR Apache-2.0 |  |
 | `assets/icons/br-guide-vertical.svg` | Brum contributors | Original work, drawn for Brum (a ruler along the top with a line down) | MIT OR Apache-2.0 |  |
+| `assets/icons/br-pixel-layer.svg` | Brum contributors | Original work, drawn for Brum (a pixel grid with one pixel filled: the Layers row of a pixel layer) | MIT OR Apache-2.0 |  |
 | `assets/icons/br-help.svg` | Brum contributors | Original work, drawn for Brum (a question mark in a circle) | MIT OR Apache-2.0 |  |
 | `assets/icons/br-join-bevel.svg` | Brum contributors | Original work, drawn for Brum | MIT OR Apache-2.0 |  |
 | `assets/icons/br-join-miter.svg` | Brum contributors | Original work, drawn for Brum | MIT OR Apache-2.0 |  |

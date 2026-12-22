@@ -41,6 +41,8 @@ pub(crate) fn shown_name(app: &BrumApp, n: &Node, lang: crate::i18n::Lang) -> St
 const HORIZONTAL_GUIDE_ICON: &str = "br-guide-horizontal";
 
 /// The glyph of a vertical ruler guide's row: a line down from a ruler.
+/// A pixel layer's row glyph: the raster badge.
+const PIXEL_LAYER_ICON: &str = "br-pixel-layer";
 const VERTICAL_GUIDE_ICON: &str = "br-guide-vertical";
 
 /// Whether Identify Objects By is XML ID.
@@ -152,6 +154,11 @@ fn has_effects(n: &Node) -> bool {
     !n.appearance.effects.is_empty() || n.appearance.items.iter().any(|i| !i.effects().is_empty())
 }
 
+/// Whether `n` is an image the Pixel studio paints on.
+fn is_pixel_layer(n: &Node) -> bool {
+    matches!(&n.kind, NodeKind::Image(im) if brum_engine::cmd::pixel::is_pixel_key(&im.key))
+}
+
 /// Whether `n` is placed linked: a placed document, or an image with a link.
 fn linked(n: &Node) -> bool {
     match &n.kind {
@@ -180,6 +187,8 @@ struct RowLook {
     effects: bool,
     linked: bool,
     styled: bool,
+    /// A pixel layer (an image the Pixel studio paints on).
+    pixel: bool,
 }
 
 impl RowLook {
@@ -204,6 +213,7 @@ impl RowLook {
             effects: has_effects(n),
             linked: linked(n),
             styled: super::rows::has_styled_target(n),
+            pixel: is_pixel_layer(n),
         }
     }
 }
@@ -523,6 +533,9 @@ impl LayerRows {
         };
         info.thumbnail = self.opts.thumb(n);
         info.has_effects = has_effects(n);
+        if is_pixel_layer(n) {
+            info.icon = Some(IconId::new(PIXEL_LAYER_ICON));
+        }
         info.smart = linked(n).then_some(SmartSource::Linked);
         info
     }

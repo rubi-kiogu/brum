@@ -976,6 +976,7 @@ dependencies = [
  "brum-metafile",
  "brum-motion",
  "brum-pdf",
+ "brum-pixel",
  "brum-plugins",
  "brum-quicklook",
  "brum-render",
@@ -1210,6 +1211,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "brum-pixel"
+version = "0.25.3"
+dependencies = [
+ "image",
+]
+
+[[package]]
 name = "brum-plugin-worker"
 version = "0.25.3"
 dependencies = [
@@ -1402,6 +1410,7 @@ dependencies = [
  "brum-color",
  "brum-doc",
  "brum-effects",
+ "brum-pixel",
  "brum-text",
  "brum-tools",
  "craft-geom",

@@ -163,6 +163,7 @@ pub const BASIC: &[(&str, &[&[&str]])] = &[
     ("Type", &[&["areaType", "typeOnPath", "verticalAreaType", "verticalTypeOnPath"], &["type", "verticalType", "touchType"]]),
     ("Navigate", &[&["zoom"], &["hand", "printTiling"], &["rotateView"]]),
     ("Color", &[&["gradient", "mesh"], &["eyedropper", "measure"]]),
+    ("Pixel", &[&["pixelBrush"], &["pixelEraser"], &["pixelFill"], &["pixelRect", "pixelEllipse"]]),
 ];
 
 /// A tool's name with the key that picks it in the window of `ctx`, as its button's tip shows it.

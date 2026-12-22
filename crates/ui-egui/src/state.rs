@@ -354,6 +354,7 @@ pub const ICON_PANELS: &[(&str, &str, &str)] = &[
     (crate::panels::discover::ID, "Brum Help…", "search"),
     (crate::panels::retype::ID, "Retype", "type"),
     (crate::panels::motion::ID, "Motion", "sparkles"),
+    (crate::panels::pixel::ID, "Pixel", "paintbrush"),
     (crate::panels::timeline::ID, "Timeline", "history"),
     (crate::addons::cleanup::ID, "Artwork Cleanup", "sparkles"),
     (crate::addons::color::ID, "Color Effects", "sun"),
@@ -661,6 +662,9 @@ pub struct UiState {
     /// The Motion studio's playhead, controls and preview; session state, never saved.
     #[serde(skip)]
     pub motion: crate::panels::motion::MotionUi,
+    /// The Pixel panel's adjustment settings and last notice; session state, never saved.
+    #[serde(skip)]
+    pub pixel: crate::panels::pixel::PixelUi,
     #[serde(default = "yes")]
     pub task_bar: bool,
     /// Where the Contextual Task Bar was dragged or pinned, and the document it was moved in. Not
@@ -1600,6 +1604,7 @@ impl Default for UiState {
             studio: Default::default(),
             studio_dock: None,
             motion: Default::default(),
+            pixel: Default::default(),
             task_bar: true,
             task_bar_place: Default::default(),
             task_bar_hidden_actions: Default::default(),

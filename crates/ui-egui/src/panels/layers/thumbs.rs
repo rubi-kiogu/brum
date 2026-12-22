@@ -332,7 +332,33 @@ fn render_thumb(
     px: u32,
     paper: Option<[u8; 4]>,
 ) -> Option<brum_render::Rendered<Vec<u32>>> {
-    r.render_node_thumbnail_words_with(doc, n, px, paper, &thumb_options())
+    let mut img = r.render_node_thumbnail_words_with(doc, n, px, paper, &thumb_options())?;
+    if matches!(&n.kind, NodeKind::Image(im) if brum_engine::cmd::pixel::is_pixel_key(&im.key)) {
+        stamp_raster_badge(&mut img);
+    }
+    Some(img)
+}
+
+/// The raster badge of a pixel layer's thumbnail: a small 3 × 3 checker of pixels in the bottom-right corner,
+/// in the Brum paper and charcoal, so a pixel layer reads apart from a vector or placed image at a glance.
+fn stamp_raster_badge(img: &mut brum_render::Rendered<Vec<u32>>) {
+    const PAPER: [u8; 4] = [0xf5, 0xf1, 0xea, 255];
+    const CHARCOAL: [u8; 4] = [0x2d, 0x28, 0x25, 255];
+    let (w, h) = (img.width as usize, img.height as usize);
+    if w * h != img.pixels.len() || w.min(h) < 12 {
+        return;
+    }
+    let cell = (w.min(h) / 9).clamp(3, 6);
+    let side = cell * 3 + 2;
+    let (x0, y0) = (w - side, h - side);
+    for y in 0..side {
+        for x in 0..side {
+            let edge = x == 0 || y == 0 || x == side - 1 || y == side - 1;
+            let on = !edge && ((x - 1) / cell + (y - 1) / cell) % 2 == 0;
+            let c = if edge || on { CHARCOAL } else { PAPER };
+            img.pixels[(y0 + y) * w + x0 + x] = u32::from_le_bytes(c);
+        }
+    }
 }
 
 #[cfg(test)]

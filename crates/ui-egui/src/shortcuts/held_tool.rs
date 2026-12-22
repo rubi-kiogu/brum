@@ -38,6 +38,13 @@ pub(crate) struct HeldTool {
     released: Option<f64>,
 }
 
+thread_local! {
+    /// When a key press last chose a tool.
+    static REFUSED_AT: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
+    /// When a key press last chose a tool.
+    static CHOSEN_AT: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
+}
+
 /// Chooses the tool of a fired tool key. A press that changes the tool, with the preference on, starts
 /// a hold. A hold started while another key is held goes on top of it: letting go of the later key
 /// returns to the earlier key's tool, and letting go of the earlier key then returns to the tool before
@@ -45,17 +52,33 @@ pub(crate) struct HeldTool {
 /// With it off, each repeat chooses the tool again.
 pub(super) fn choose(app: &mut BrumApp, ctx: &egui::Context, fired: &Fired) {
     let Some(tool) = fired.command.id.strip_prefix("tool:") else { return };
+    // One key can fire two tool commands (Alt+B is the Pixel Brush, and B the Paintbrush, which the Pixel studio
+    // greys). When a tool was already chosen by this very press, the one this studio lacks says nothing: its
+    // refusal would cover the choice that worked.
+    if fired.source == FireSource::Key && CHOSEN_AT.with(|c| c.get()) == Some(fired.time) && crate::studio::tool_off(app, &fired.command.id).is_some() {
+        return;
+    }
     // Only a key is held: a click on a Tools button, a menu row or the palette chooses the tool and no more.
     let hold = app.session.prefs.hold_tool_keys && fired.source == FireSource::Key;
     if fired.phase == FirePhase::Repeat && hold {
         return;
     }
     let previous = app.session.tool_id();
+    let off = crate::studio::tool_off(app, &fired.command.id).is_some();
     // `select_tool` ends the holds of a tool chosen any other way; the keys held stay held here.
     let holds = std::mem::take(&mut app.held_tool);
     app.select_tool(tool);
     app.held_tool = holds;
     let chosen = app.session.tool_id();
+    if off && fired.source == FireSource::Key {
+        REFUSED_AT.with(|c| c.set(Some(fired.time)));
+    } else if chosen == tool {
+        CHOSEN_AT.with(|c| c.set(Some(fired.time)));
+        // The other tool of this press was refused first: its message is no longer true.
+        if REFUSED_AT.with(|c| c.get()) == Some(fired.time) {
+            app.ui.status.clear();
+        }
+    }
     if chosen == previous {
         return;
     }

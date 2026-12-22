@@ -48,7 +48,7 @@ impl Studio {
     pub fn tools(self) -> Option<&'static [&'static str]> {
         match self {
             Studio::Vector => None,
-            Studio::Pixel => Some(&["selection", "eyedropper", "measure", "hand", "zoom"]),
+            Studio::Pixel => Some(&["selection", "pixelBrush", "pixelEraser", "pixelFill", "pixelRect", "pixelEllipse", "eyedropper", "hand", "zoom"]),
             Studio::Layout => Some(&["selection", "directSelection", "rectangle", "areaType", "type", "hand", "zoom"]),
             Studio::Motion => Some(&["selection", "directSelection", "hand", "zoom"]),
         }
@@ -58,7 +58,7 @@ impl Studio {
     pub fn panels(self) -> Option<&'static [&'static str]> {
         match self {
             Studio::Vector => None,
-            Studio::Pixel => Some(&["layers", "color", "swatches", "navigator", "history"]),
+            Studio::Pixel => Some(&["layers", "pixel", "color", "swatches", "navigator", "history"]),
             Studio::Layout => Some(&["layers", "color", "swatches", "character", "paragraph", "navigator", "history"]),
             Studio::Motion => Some(&["layers", "motion", "timeline", "navigator", "history"]),
         }
@@ -68,7 +68,7 @@ impl Studio {
     pub fn note(self) -> Option<&'static str> {
         match self {
             Studio::Vector => None,
-            Studio::Pixel => Some("Not built yet: Pixel tools arrive in stage 4"),
+            Studio::Pixel => Some("Partly built: no masks, filters or live adjustments"),
             Studio::Layout => Some("Not built yet: Layout arrives in stage 5"),
             Studio::Motion => Some("Partly built: no sound"),
         }
@@ -88,6 +88,10 @@ impl Studio {
 
 /// Whether the rail keeps tool `id` in the current studio.
 pub(crate) fn keeps_tool(studio: Studio, id: &str) -> bool {
+    // The pixel tools work in the Pixel studio only.
+    if id.starts_with("pixel") {
+        return studio == Studio::Pixel;
+    }
     studio.tools().is_none_or(|tools| tools.contains(&id))
 }
 
@@ -99,7 +103,7 @@ fn is_chrome(id: &str) -> bool {
 pub(crate) fn tool_off(app: &BrumApp, command: &str) -> Option<String> {
     let id = command.strip_prefix("tool:")?;
     let studio = app.ui.studio;
-    (!keeps_tool(studio, id)).then(|| format!("Not available in the {} studio yet", studio.label()))
+    (!keeps_tool(studio, id)).then(|| if id.starts_with("pixel") { "Works in the Pixel studio only".to_string() } else { format!("Not available in the {} studio yet", studio.label()) })
 }
 
 /// Switches studio. The document, its layers, selection, undo history and zoom live in the session
@@ -129,6 +133,15 @@ pub fn switch(app: &mut BrumApp, studio: Studio) -> Result<Value, String> {
             }
         }
         app.ui.studio = studio;
+        if studio == Studio::Pixel {
+            if let Err(e) = crate::panel_docking::reveal_panel(app, "pixel") {
+                app.status(e);
+            }
+            let floats = crate::panel_docking::floating_window(crate::panel_docking::layout_of(&app.ui), "pixel").is_some();
+            if floats {
+                app.run("window.panel.dock", json!({"panel": "pixel", "onto": "layers"})).ok();
+            }
+        }
         if studio == Studio::Motion {
             // The studio's own panels open beside the canvas; the document stays the same one.
             for panel in ["motion", "timeline"] {
@@ -159,7 +172,7 @@ fn info(studio: Studio) -> Value {
         "studio": studio.id(),
         "tools": studio.tools(),
         "panels": studio.panels(),
-        "working": matches!(studio, Studio::Vector | Studio::Motion),
+        "working": matches!(studio, Studio::Vector | Studio::Pixel | Studio::Motion),
         "note": studio.note(),
     })
 }

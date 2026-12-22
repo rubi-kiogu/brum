@@ -530,6 +530,7 @@ fn object_name(app: &BrumApp, anchors: AnchorControls) -> Option<(&'static str, 
         return Some((tl!("Anchor Point"), false));
     }
     match &node.kind {
+        NodeKind::Image(im) if brum_engine::cmd::pixel::is_pixel_key(&im.key) => Some((tl!("Pixel Layer"), false)),
         NodeKind::Image(im) => Some(if im.link.is_some() { (tl!("Linked File"), true) } else { (tl!("Embedded"), true) }),
         _ if crate::panels::image_trace::is_trace(node) => Some((tl!("Image Tracing"), false)),
         _ => None,
@@ -583,12 +584,17 @@ fn members(app: &mut BrumApp, ui: &mut Ui) {
     }
     // An image, a placed document or an Image Trace object shows its own controls in place of
     // Fill and Stroke, and leaves Fill and Stroke out while the Image Options group is off too.
-    let image = if group_on(app, "imageOptions") {
+    let image = if crate::panels::pixel::selected_layer(app).is_some() {
+        if group_on(app, "imageOptions") {
+            crate::panels::pixel::layer_controls(app, ui);
+        }
+        true
+    } else if group_on(app, "imageOptions") {
         crate::place::control_bar_details(app, ui) || crate::panels::image_trace::control_bar(app, ui)
     } else {
         crate::place::selected_file(app).is_some() || crate::panels::image_trace::selected_trace(app).is_some()
     };
-    if group_on(app, "toolOptions") {
+    if group_on(app, "toolOptions") && !crate::panels::pixel::control_bar(app, ui) {
         crate::toolbar::control_bar_options(app, ui);
     }
     if object_options {
