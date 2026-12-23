@@ -1,7 +1,7 @@
 //! The Motion studio's paths on the canvas: for every object on the page that has a Move, a dashed
 //! line from where it sits to where it ends up, an arrowhead, an outline of the object at its end,
 //! and a dot where it is at the timeline's playhead. A label says when it moves and how long it
-//! takes. View only: the numbers are edited in the Motion panel.
+//! takes. A selected object's end point drags on the canvas; the other numbers are edited in the Motion panel.
 
 use craft::ui::runtime::env::Env;
 use craft::ui::style::rgba_color;
@@ -10,6 +10,56 @@ use egui::{Color32, FontId, Pos2, Rect, Shape, Stroke, StrokeKind, Ui, vec2};
 use super::{BrumApp, CanvasSpace};
 use crate::studio::Studio;
 use craft_geom::Point;
+
+/// Drags the end of a selected object's Move. Returns whether the pointer is on such a drag, so the tool under it
+/// leaves the pointer alone.
+pub(super) fn drag(app: &mut BrumApp, ui: &mut Ui, space: &CanvasSpace) -> bool {
+    if app.ui.studio != Studio::Motion {
+        app.ui.motion.path_drag = None;
+        return false;
+    }
+    let (Some(st), Some(page)) = (app.session.active(), crate::panels::motion::active_page(app)) else { return false };
+    let ends: Vec<(brum_doc::NodeId, Point, [f64; 2], f64, f64)> = st
+        .selection
+        .objects
+        .iter()
+        .filter_map(|id| {
+            let anim = st.doc.motion.anims.get(id).filter(|a| a.scene == page)?;
+            let u = anim.uses.iter().find(|u| u.effect == brum_doc::motion::Effect::Move)?;
+            let c = st.doc.node(*id)?.visual_bounds()?.center();
+            Some((*id, c, u.to?, u.start.seconds(), u.duration.seconds()))
+        })
+        .collect();
+    let (pressed, down, at) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.interact_pos()));
+    let Some(at) = at else { return app.ui.motion.path_drag.is_some() };
+    let grabbed = ends.iter().find(|(_, c, to, ..)| space.view.to_screen(Point::new(c.x + to[0], c.y + to[1])).distance(at) <= 12.0);
+    if app.ui.motion.path_drag.is_none() {
+        if grabbed.is_some() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+        }
+        if pressed
+            && let Some((id, ..)) = grabbed
+            && ui.ctx().layer_id_at(at) == Some(ui.layer_id())
+        {
+            app.ui.motion.path_drag = Some(*id);
+        }
+    }
+    let Some(id) = app.ui.motion.path_drag else { return false };
+    let Some((_, c, _, start, duration)) = ends.iter().find(|(i, ..)| *i == id).copied() else {
+        app.ui.motion.path_drag = None;
+        return false;
+    };
+    if down {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        let p = space.view.to_doc(at);
+        app.ui.motion.path_edit = Some((id, [p.x - c.x, p.y - c.y], start, duration));
+    } else {
+        app.ui.motion.path_drag = None;
+        // Each object keeps its own path: only the dragged one changes.
+        crate::panels::motion::commit_path(app, false);
+    }
+    true
+}
 
 pub(super) fn show(app: &BrumApp, ui: &mut Ui, space: &CanvasSpace) {
     if app.ui.studio != Studio::Motion {
@@ -42,6 +92,11 @@ pub(super) fn show(app: &BrumApp, ui: &mut Ui, space: &CanvasSpace) {
         let corners = [space.view.to_screen(Point::new(b.x0 + to[0], b.y0 + to[1])), space.view.to_screen(Point::new(b.x1 + to[0], b.y1 + to[1]))];
         painter.rect_stroke(Rect::from_two_pos(corners[0], corners[1]), 0.0, Stroke::new(1.5, color), StrokeKind::Middle);
         arrow_head(&painter, s, e, color);
+        if picked {
+            // The end point, to drag.
+            painter.circle_filled(e, 7.0, color);
+            painter.circle_stroke(e, 7.0, Stroke::new(2.0, text));
+        }
         // Where it starts, and where it is now.
         painter.circle_filled(s, 4.0, color);
         let t0 = u.start.seconds();

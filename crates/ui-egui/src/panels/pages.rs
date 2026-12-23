@@ -138,17 +138,17 @@ pub fn show(app: &mut BrumApp, ui: &mut Ui) {
                     app.ui.pages.page = pages;
                 }
             }
-            if ui.add_enabled(pages > 1, Button::new(tl!("Delete page"))).on_hover_text(tl!("Deletes the page and the objects on it")).clicked() {
+            if crate::panels::palette_visuals::add_enabled(ui, pages > 1, Button::new(tl!("Delete page"))).on_hover_text(tl!("Deletes the page and the objects on it")).clicked() {
                 let r = app.run("layout.page.delete", json!({ "page": cur + 1 }));
                 say(app, &ctx, r, tl!("Deleted the page."));
             }
-            if ui.add_enabled(cur > 0, Button::new(tl!("Move earlier"))).clicked() {
+            if crate::panels::palette_visuals::add_enabled(ui, cur > 0, Button::new(tl!("Move earlier"))).clicked() {
                 let r = app.run("layout.page.move", json!({ "page": cur + 1, "to": cur }));
                 if say(app, &ctx, r, tl!("Moved the page earlier.")) {
                     app.ui.pages.page = cur - 1;
                 }
             }
-            if ui.add_enabled(cur + 1 < pages, Button::new(tl!("Move later"))).clicked() {
+            if crate::panels::palette_visuals::add_enabled(ui, cur + 1 < pages, Button::new(tl!("Move later"))).clicked() {
                 let r = app.run("layout.page.move", json!({ "page": cur + 1, "to": cur + 2 }));
                 if say(app, &ctx, r, tl!("Moved the page later.")) {
                     app.ui.pages.page = cur + 1;
@@ -311,7 +311,7 @@ pub fn show(app: &mut BrumApp, ui: &mut Ui) {
                 say(app, &ctx, r, tl!("Made a story."));
             }
             let sel_story = selected.iter().find_map(|id| doc.layout.story_of(*id)).map(|s| (s.id, s.frames.len()));
-            if ui.add_enabled(sel_story.is_some(), Button::new(tl!("Link a new frame"))).on_hover_text(tl!("Adds a frame on the next page and flows the story into it")).clicked()
+            if crate::panels::palette_visuals::add_enabled(ui, sel_story.is_some(), Button::new(tl!("Link a new frame"))).on_hover_text(tl!("Adds a frame on the next page and flows the story into it")).clicked()
                 && let Some((sid, _)) = sel_story
             {
                 let next = (cur + 1).min(pages - 1);
@@ -324,7 +324,7 @@ pub fn show(app: &mut BrumApp, ui: &mut Ui) {
                 say(app, &ctx, r, tl!("Linked a frame."));
             }
             let unlink = selected.iter().find(|id| doc.layout.story_of(**id).is_some_and(|s| s.frames.len() > 1)).copied();
-            if ui.add_enabled(unlink.is_some(), Button::new(tl!("Unlink frame"))).clicked()
+            if crate::panels::palette_visuals::add_enabled(ui, unlink.is_some(), Button::new(tl!("Unlink frame"))).clicked()
                 && let Some(f) = unlink
             {
                 let r = app.run("layout.story.unlink", json!({ "frame": f.0 }));
@@ -352,7 +352,7 @@ pub fn show(app: &mut BrumApp, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             let frame = selected.iter().find(|id| doc.node(**id).is_some_and(|n| matches!(n.kind, brum_doc::NodeKind::Group { clip: true, .. }) || matches!(n.kind, brum_doc::NodeKind::Path { .. }))).copied();
             let fit = fits[app.ui.pages.fit].id();
-            if ui.add_enabled(frame.is_some(), Button::new(tl!("Fit image to frame"))).clicked()
+            if crate::panels::palette_visuals::add_enabled(ui, frame.is_some(), Button::new(tl!("Fit image to frame"))).clicked()
                 && let Some(f) = frame
             {
                 let r = app.run("layout.frame.fit", json!({ "id": f.0, "fit": fit }));
@@ -361,7 +361,7 @@ pub fn show(app: &mut BrumApp, ui: &mut Ui) {
             // A frame (a rectangle) and a placed image selected together: the image goes into the frame.
             let image = selected.iter().find(|id| doc.node(**id).is_some_and(|n| matches!(n.kind, brum_doc::NodeKind::Image(_)))).copied();
             let rect = selected.iter().find(|id| doc.node(**id).is_some_and(|n| matches!(n.kind, brum_doc::NodeKind::Path { .. }))).copied();
-            if ui.add_enabled(image.is_some() && rect.is_some(), Button::new(tl!("Put selected image in selected frame"))).clicked()
+            if crate::panels::palette_visuals::add_enabled(ui, image.is_some() && rect.is_some(), Button::new(tl!("Put selected image in selected frame"))).clicked()
                 && let (Some(i), Some(f)) = (image, rect)
             {
                 let r = app.run("layout.frame.place", json!({ "id": f.0, "imageId": i.0, "fit": fit }));

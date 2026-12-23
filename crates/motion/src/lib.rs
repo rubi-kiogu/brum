@@ -7,6 +7,7 @@
 mod export;
 mod frames;
 mod pose;
+pub mod sound;
 
 use brum_doc::Document;
 use brum_doc::motion::{DEFAULT_SCENE, Transition};

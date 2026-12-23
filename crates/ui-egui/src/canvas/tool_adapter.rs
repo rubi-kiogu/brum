@@ -768,6 +768,11 @@ pub(super) fn run(app: &mut BrumApp, ui: &mut Ui, pass: &ToolPass) -> (ToolHostR
         // The 3D dialog's gizmo owns the pointer.
         return (ToolHostResponse::default(), None);
     }
+    if let Some(space) = pass.space
+        && super::motion_path::drag(app, ui, &space)
+    {
+        return (ToolHostResponse::default(), Some(app.view_info()));
+    }
     // Once a frame, before its press, which then uses the new tool; a held press (its grab) waits for the frame after
     // the release, and a pointer over another window for the pointer to come in.
     if ui.ctx().current_pass_index() == 0

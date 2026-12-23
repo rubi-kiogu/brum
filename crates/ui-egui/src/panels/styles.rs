@@ -100,11 +100,11 @@ pub fn show(app: &mut BrumApp, ui: &mut Ui) {
         }
         ui.horizontal_wrapped(|ui| {
             let ids: Vec<Value> = selected_frames.iter().map(|i| json!(i)).collect();
-            if ui.add_enabled(!ids.is_empty(), Button::new(tl!("Apply to selection"))).on_hover_text(tl!("Applies to the selected text frames")).clicked() {
+            if crate::panels::palette_visuals::add_enabled(ui, !ids.is_empty(), Button::new(tl!("Apply to selection"))).on_hover_text(tl!("Applies to the selected text frames")).clicked() {
                 let r = app.run(&format!("{kind}.apply"), json!({ "name": sel, "ids": ids }));
                 say(app, &ctx, r, tl!("Applied the style."));
             }
-            if ui.add_enabled(!ids.is_empty(), Button::new(tl!("Apply and clear overrides"))).clicked() {
+            if crate::panels::palette_visuals::add_enabled(ui, !ids.is_empty(), Button::new(tl!("Apply and clear overrides"))).clicked() {
                 let r = app.run(&format!("{kind}.apply"), json!({ "name": sel, "ids": ids, "clearOverrides": true }));
                 say(app, &ctx, r, tl!("Applied the style and cleared overrides."));
             }
@@ -224,7 +224,7 @@ pub fn show(app: &mut BrumApp, ui: &mut Ui) {
                 let r = app.run(&format!("{kind}.new"), params);
                 say(app, &ctx, r, tl!("Made a style."));
             }
-            if ui.add_enabled(sel != names.first().cloned().unwrap_or_default(), Button::new(tl!("Delete style"))).clicked() {
+            if crate::panels::palette_visuals::add_enabled(ui, sel != names.first().cloned().unwrap_or_default(), Button::new(tl!("Delete style"))).clicked() {
                 let r = app.run(&format!("{kind}.delete"), json!({ "name": sel }));
                 say(app, &ctx, r, tl!("Deleted the style."));
             }

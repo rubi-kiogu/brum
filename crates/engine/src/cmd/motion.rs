@@ -1,9 +1,9 @@
 //! The Motion studio's commands: effects on objects, page lengths and transitions, a frame, and
-//! the silent GIF and MP4 export. Every effect acts on the active page (artboard) only.
+//! the export. Every effect acts on the active page (artboard) only.
 
 use std::sync::Arc;
 
-use brum_doc::motion::{Anim, DEFAULT_SCENE, Dir, DrawMode, Ease, Effect, MAX_SCENE, Phase, Transition, TransitionKind, Use};
+use brum_doc::motion::{Anim, DEFAULT_SCENE, Dir, DrawMode, Ease, Effect, MAX_SCENE, Phase, Transition, TransitionKind, Use, Sound};
 use brum_doc::{Document, NodeId, NodeKind};
 use craft_time::Tick;
 use serde_json::{Value, json};
@@ -94,15 +94,112 @@ pub fn specs() -> Vec<CommandSpec> {
             frame
         ),
         cmd!(
+            "motion.sound.add",
+            "Add Sound",
+            ["Motion"],
+            None,
+            "{dataBase64, name, start?: seconds} → {index, seconds}. Adds a WAV, MP3, M4A, AAC or Ogg file (10 MB at most) to the animation; it is kept in the document and goes into an MP4 export",
+            has_doc,
+            sound_add
+        ),
+        cmd!(
+            "motion.sound.set",
+            "Change Sound",
+            ["Motion"],
+            None,
+            "{index, start?, trimStart?, trimEnd?, fadeIn?, fadeOut?: seconds, volume?: 0..2 (1 is the file's own)} → {index}",
+            has_doc,
+            sound_set
+        ),
+        cmd!(
+            "motion.sound.remove",
+            "Remove Sound",
+            ["Motion"],
+            None,
+            "{index} → {index}",
+            has_doc,
+            sound_remove
+        ),
+        cmd!(
             query "motion.export",
             "Export Animation",
             ["Motion"],
             None,
-            "{format: gif|mp4|webp|png (png: a ZIP of numbered PNG frames), width? (default 720 for a GIF or WebP, 1080 otherwise, at most 1920), fps? (default 25 for a GIF or WebP, the animation's rate for an MP4), path? (also written there, inside the write roots)} → {dataBase64, format, width, height, fps, frames, seconds, bytes, sound: false, warnings}. Silent: there is no sound track. Changes nothing in the document",
+            "{format: gif|mp4|webp|png (png: a ZIP of numbered PNG frames), width? (default 720 for a GIF or WebP, 1080 otherwise, at most 1920), fps? (default 25 for a GIF or WebP, the animation's rate for an MP4), path? (also written there, inside the write roots)} → {dataBase64, format, width, height, fps, frames, seconds, bytes, sound, warnings}. An MP4 carries the animation's sounds as AAC; the other formats are silent. Changes nothing in the document",
             has_doc,
             export
         ),
     ]
+}
+
+/// The largest sound file a document takes.
+const MAX_SOUND: usize = 10 * 1024 * 1024;
+
+fn sound_add(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "motion.sound.add";
+    let data = str_param(p, "dataBase64").ok_or_else(|| err(ID, "`dataBase64` is missing"))?;
+    let name = str_param(p, "name").unwrap_or("Sound").to_string();
+    let bytes = brum_format::base64_decode(data).ok_or_else(|| err(ID, "`dataBase64` is not base64"))?;
+    if bytes.len() > MAX_SOUND {
+        return Err(err(ID, format!("{name} is over 10 MB; use a shorter or compressed file")));
+    }
+    let buffer = brum_motion::sound::decode(&bytes, &name).map_err(|e| err(ID, e))?;
+    let frames = buffer.channels.first().map_or(0, Vec::len);
+    let seconds_long = frames as f64 / f64::from(buffer.sample_rate.max(1));
+    let start = seconds(p, "start", 0.0, ID)?;
+    let sound = Sound {
+        name,
+        data: Arc::from(data),
+        seconds: seconds_long,
+        start,
+        trim_start: 0.0,
+        trim_end: 0.0,
+        fade_in: 0.0,
+        fade_out: 0.0,
+        volume: 1.0,
+    };
+    let index = s.doc()?.doc.motion.sounds.len();
+    s.edit("Add Sound", |d, _| {
+        d.motion.sounds.push(sound);
+        Ok(())
+    })?;
+    Ok(json!({ "index": index, "seconds": seconds_long }))
+}
+
+fn sound_index(s: &Session, p: &Value, id: &str) -> Result<usize> {
+    let i = p.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+    if i < s.doc()?.doc.motion.sounds.len() { Ok(i) } else { Err(err(id, "there is no sound at `index`")) }
+}
+
+fn sound_set(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "motion.sound.set";
+    let i = sound_index(s, p, ID)?;
+    let Some(mut sound) = s.doc()?.doc.motion.sounds.get(i).cloned() else { return Err(err(ID, "there is no sound at `index`")) };
+    sound.start = seconds(p, "start", sound.start, ID)?;
+    sound.trim_start = seconds(p, "trimStart", sound.trim_start, ID)?.min(sound.seconds);
+    sound.trim_end = seconds(p, "trimEnd", sound.trim_end, ID)?.min(sound.seconds - sound.trim_start);
+    sound.fade_in = seconds(p, "fadeIn", sound.fade_in, ID)?;
+    sound.fade_out = seconds(p, "fadeOut", sound.fade_out, ID)?;
+    let volume = f64_or(p, "volume", sound.volume);
+    sound.volume = if volume.is_finite() { volume.clamp(0.0, 2.0) } else { 1.0 };
+    s.edit("Change Sound", |d, _| {
+        if let Some(slot) = d.motion.sounds.get_mut(i) {
+            *slot = sound;
+        }
+        Ok(())
+    })?;
+    Ok(json!({ "index": i }))
+}
+
+fn sound_remove(s: &mut Session, p: &Value) -> Result<Value> {
+    let i = sound_index(s, p, "motion.sound.remove")?;
+    s.edit("Remove Sound", |d, _| {
+        if i < d.motion.sounds.len() {
+            d.motion.sounds.remove(i);
+        }
+        Ok(())
+    })?;
+    Ok(json!({ "index": i }))
 }
 
 fn err(id: &str, msg: impl Into<String>) -> EngineError {
@@ -421,6 +518,6 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
     }
     Ok(json!({
         "dataBase64": brum_format::base64_encode(&rep.bytes), "format": format.id(), "width": rep.width, "height": rep.height, "fps": rep.fps,
-        "frames": rep.frames, "seconds": rep.seconds, "bytes": rep.bytes.len(), "sound": false, "warnings": rep.warnings,
+        "frames": rep.frames, "seconds": rep.seconds, "bytes": rep.bytes.len(), "sound": format == brum_motion::ExportFormat::Mp4 && !d.motion.sounds.is_empty(), "warnings": rep.warnings,
     }))
 }

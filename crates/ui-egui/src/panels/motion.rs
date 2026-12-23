@@ -1,6 +1,6 @@
 //! Motion panel (Window › Motion): one labelled button for each motion, applied to the selected
 //! objects on the active page, with three controls (duration, delay, easing) under them; the page's
-//! length and transition; and the silent GIF and MP4 export. Every button runs a `motion.*` command.
+//! length and transition; the sounds, and the export. Every button runs a `motion.*` command.
 
 use std::{cell::RefCell, rc::Rc};
 use brum_doc::motion::{DEFAULT_SCENE, Dir, Ease, Effect, Phase, TransitionKind};
@@ -18,6 +18,10 @@ pub struct MotionUi {
     /// Seconds from the start of the whole animation.
     pub playhead: f64,
     pub playing: bool,
+    /// Where the playhead was when the sound was last kept in step; `None` while silent.
+    pub sound_at: Option<f64>,
+    /// The object whose Move end is being dragged on the canvas.
+    pub path_drag: Option<brum_doc::NodeId>,
     pub looping: bool,
     /// The clock time the last frame advanced the playhead at, while playing.
     pub last: Option<f64>,
@@ -51,6 +55,8 @@ impl Default for MotionUi {
         MotionUi {
             playhead: 0.0,
             playing: false,
+            sound_at: None,
+            path_drag: None,
             looping: true,
             last: None,
             phase: Phase::In,
@@ -325,7 +331,7 @@ pub fn show(app: &mut BrumApp, ui: &mut Ui) {
             }
         }
         move_path_editor(app, ui);
-        if ui.add_enabled(selected > 0, Button::new(tl!("Remove motion from selection"))).clicked()
+        if crate::panels::palette_visuals::add_enabled(ui, selected > 0, Button::new(tl!("Remove motion from selection"))).clicked()
             && let Some(v) = run(app, "motion.preset.remove", json!({}))
         {
             app.ui.motion.notice = crate::i18n::fmt(tl!("{n} effects removed."), &[("n", &v["removed"].to_string())]);
@@ -370,8 +376,11 @@ pub fn show(app: &mut BrumApp, ui: &mut Ui) {
         }
 
         ui.separator();
+        sounds(app, ui);
+
+        ui.separator();
         // Export.
-        ui.label(tl!("Export (no sound)"));
+        ui.label(tl!("Export (sound goes in the MP4 only)"));
         let mut format = None;
         ui.horizontal(|ui| {
             if ui.button(tl!("GIF")).clicked() {
@@ -424,6 +433,115 @@ fn start_export(app: &mut BrumApp, format: &'static str) {
     }
 }
 
+/// The animation's sounds: add a file, then place, trim, fade and set the loudness of each.
+fn sounds(app: &mut BrumApp, ui: &mut Ui) {
+    ui.label(tl!("Sound"));
+    let list: Vec<brum_doc::motion::Sound> = app.session.active().map(|st| st.doc.motion.sounds.clone()).unwrap_or_default();
+    for (index, s) in list.iter().enumerate() {
+        ui.label(crate::i18n::fmt(tl!("{name}, {s} s"), &[("name", &s.name), ("s", &format!("{:.1}", s.seconds))]));
+        let mut changed = serde_json::Map::new();
+        let mut row = |ui: &mut Ui, label: &str, key: &str, value: f64, max: f64| {
+            let mut v = value;
+            let l = ui.label(label);
+            let r = ui.add(Slider::new(&mut v, 0.0..=max).max_decimals(2)).labelled_by(l.id);
+            if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                changed.insert(key.to_string(), json!(v));
+            } else if r.dragged() {
+                ui.data_mut(|d| d.insert_temp(r.id, v));
+            }
+            if r.drag_stopped() && let Some(last) = ui.data(|d| d.get_temp::<f64>(r.id)) {
+                changed.insert(key.to_string(), json!(last));
+            }
+        };
+        row(ui, tl!("Starts at (s)"), "start", s.start, 60.0);
+        row(ui, tl!("Cut from the beginning (s)"), "trimStart", s.trim_start, s.seconds);
+        row(ui, tl!("Cut from the end (s)"), "trimEnd", s.trim_end, s.seconds);
+        row(ui, tl!("Fade in (s)"), "fadeIn", s.fade_in, 10.0);
+        row(ui, tl!("Fade out (s)"), "fadeOut", s.fade_out, 10.0);
+        row(ui, tl!("Volume"), "volume", s.volume, 2.0);
+        if !changed.is_empty() {
+            changed.insert("index".into(), json!(index));
+            run(app, "motion.sound.set", Value::Object(changed));
+        }
+        if ui.button(tl!("Remove sound")).clicked() {
+            run(app, "motion.sound.remove", json!({ "index": index }));
+        }
+    }
+    if ui.button(tl!("Add sound…")).clicked() {
+        let request = craft::host::PickRequest::open("sound").filter("Sound", &["wav", "mp3", "m4a", "aac", "ogg"]);
+        // The answer comes back when the picker closes.
+        let _ = crate::file_asks::ask(app, request, crate::file_asks::Owner::Free, |app, picked| match picked {
+            craft::host::Picked::Contents(mut files) if !files.is_empty() => {
+                let (name, bytes) = files.swap_remove(0);
+                match app.run("motion.sound.add", json!({ "name": name, "dataBase64": brum_format::base64_encode(&bytes) })) {
+                    Ok(v) => Ok(v),
+                    Err(e) => {
+                        app.ui.motion.notice = e.clone();
+                        Err(e)
+                    }
+                }
+            }
+            craft::host::Picked::Failed(e) => Err(e),
+            _ => Err("cancelled".into()),
+        });
+    }
+}
+
+/// Keeps the sound with the timeline: mixes it when play starts and stops it when play stops, or when the
+/// playhead jumps.
+pub(crate) fn drive_sound(app: &mut BrumApp) {
+    let playing = app.ui.motion.playing;
+    let at = app.ui.motion.playhead;
+    let was = app.ui.motion.sound_at.take();
+    if app.services.play_sound.is_none() {
+        return;
+    }
+    let jumped = was.is_some_and(|w| at < w || at - w > 0.5);
+    let has_sound = app.session.active().is_some_and(|st| !st.doc.motion.sounds.is_empty());
+    if playing && has_sound {
+        if was.is_none() || jumped {
+            let wav = app.session.active().and_then(|st| mixed_wav(&st.doc));
+            if let (Some(play), Some(wav)) = (app.services.play_sound.as_mut(), wav) {
+                play(Some((&wav, at)));
+            }
+        }
+        app.ui.motion.sound_at = Some(at);
+    } else if was.is_some()
+        && let Some(play) = app.services.play_sound.as_mut()
+    {
+        play(None);
+    }
+}
+
+fn mixed_wav(doc: &brum_doc::Document) -> Option<Vec<u8>> {
+    let total = brum_motion::layout(doc).total.seconds();
+    let [left, right] = brum_motion::sound::mix(&doc.motion.sounds, total, &|s| brum_format::base64_decode(&s.data)).ok()?;
+    let frames = left.len();
+    let mut pcm = Vec::with_capacity(frames * 4);
+    for (l, r) in left.iter().zip(&right) {
+        for v in [l, r] {
+            pcm.extend_from_slice(&((v * 32767.0) as i16).to_le_bytes());
+        }
+    }
+    let size = u32::try_from(pcm.len()).ok()?;
+    let rate = brum_motion::sound::RATE;
+    let mut wav = Vec::with_capacity(pcm.len() + 44);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(size + 36).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&(rate * 4).to_le_bytes());
+    wav.extend_from_slice(&4u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&size.to_le_bytes());
+    wav.extend_from_slice(&pcm);
+    Some(wav)
+}
+
 /// Runs the export one step further (called every frame the window draws) and downloads the file
 /// when it is done.
 pub(crate) fn drive(app: &mut BrumApp, ctx: &egui::Context) {
@@ -434,8 +552,7 @@ pub(crate) fn drive(app: &mut BrumApp, ctx: &egui::Context) {
         Ok(Some(rep)) => {
             app.ui.motion.job = None;
             let name = format!("Animation.{}", brum_motion::ExportFormat::from_id(format).map_or(format, |f| f.extension()));
-            let mut notes = rep.warnings.clone();
-            notes.push("No sound track.".to_string());
+            let notes = rep.warnings.clone();
             let sent = match app.services.download.as_mut() {
                 Some(download) => download(&name, &rep.bytes),
                 None => Err("this window cannot save files; run motion.export with a path".to_string()),

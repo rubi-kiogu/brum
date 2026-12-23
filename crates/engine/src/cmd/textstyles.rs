@@ -1131,6 +1131,17 @@ fn rename(s: &mut Session, p: &Value, kind: Kind) -> Result<Value> {
         if let Some(def) = kind.defs_mut(d).iter_mut().find(|s| s.name == name) {
             def.name = to.clone();
         }
+        // Based-on links follow the new name: the style's own, and those of the styles based on it.
+        let tag = if kind == Kind::Char { "char" } else { "para" };
+        let (old_key, new_key) = (format!("{tag}:{name}"), format!("{tag}:{to}"));
+        if let Some(base) = d.layout.style_bases.remove(&old_key) {
+            d.layout.style_bases.insert(new_key, base);
+        }
+        for (key, base) in d.layout.style_bases.iter_mut() {
+            if key.starts_with(&format!("{tag}:")) && *base == name {
+                *base = to.clone();
+            }
+        }
         each_text_mut(d, &mut |t| {
             let fix = |n: &mut Option<String>| {
                 if n.as_deref() == Some(name.as_str()) {

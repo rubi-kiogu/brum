@@ -5,6 +5,7 @@
 use craft::behavior::{CanvasView, PressPhase, ZoomScheme};
 use craft::keymap::Mods;
 use craft::ui::canvas::{
+    CoveredEdges,
     Canvas, CanvasScrollbars, CanvasSpace, ContextSource, MomentaryTool, RotateView, ShownBars, ToolHost, ToolHostResponse, ToolPass, ViewCommands,
     ViewRequest, ViewTarget, canvas_space, tool_pass, with_canvas_space,
 };
@@ -160,6 +161,9 @@ struct Body {
     pan: Option<PanRest>,
 }
 
+/// The height a fit leaves free for the contextual bar.
+const BAR_STRIP: f32 = 56.0;
+
 /// Window `win`'s document in the framework canvas, filling the rest of `ui`. True when the canvas
 /// background got a press this pass, which asks for a pane's window to become the current one.
 pub(crate) fn show_document(app: &mut BrumApp, ui: &mut Ui, win: Win, kind: BodyKind) -> bool {
@@ -246,6 +250,11 @@ pub(crate) fn show_document(app: &mut BrumApp, ui: &mut Ui, win: Win, kind: Body
         Some(ViewMove::Jump) => canvas.jumped(),
         None => canvas,
     };
+    let area = ui.available_rect_before_wrap();
+    let pressed = ui.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten());
+    if pressed.is_some_and(|at| area.contains(at)) {
+        ui.ctx().data_mut(|d| d.insert_temp(crate::app::tab_hides_id(), true));
+    }
     let mut body = Body::default();
     let shown = canvas.show(ui, |ui, env| {
         if let Some(mut space) = canvas_space(&env.env) {
@@ -687,6 +696,8 @@ pub(crate) fn view_target(app: &mut BrumApp, win: Win, scheme: &ZoomScheme) -> V
         return ViewTarget::new(Size::new(1.0, 1.0));
     };
     let target = ViewTarget::over(document_bounds(all)).fit_ceiling(scheme.max_device());
+    // A fit leaves a strip along the bottom for the contextual bar, so it sits under the artboard, not across its edge.
+    let target = if app.ui.blocks.on { target.covered(CoveredEdges::new(0.0, 0.0, 0.0, BAR_STRIP)) } else { target };
     match st.doc.artboards.get(view.artboard).or(st.doc.artboards.first()) {
         Some(a) => target.artboard(a.rect),
         None => target,

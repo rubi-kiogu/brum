@@ -295,6 +295,37 @@ fn is_default_fps(v: &u32) -> bool {
     *v == DEFAULT_FPS
 }
 
+/// One sound on the animation's timeline: a whole audio file, and which part of it plays when and how loud.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Sound {
+    pub name: String,
+    /// The audio file as given (WAV, MP3, M4A, AAC or Ogg), base64. Shared, so undo steps do not copy it.
+    pub data: std::sync::Arc<str>,
+    /// How long the file plays, in seconds.
+    pub seconds: f64,
+    /// When it starts, in seconds from the start of the animation.
+    #[serde(default)]
+    pub start: f64,
+    /// Seconds cut from the file's beginning and end.
+    #[serde(default)]
+    pub trim_start: f64,
+    #[serde(default)]
+    pub trim_end: f64,
+    #[serde(default)]
+    pub fade_in: f64,
+    #[serde(default)]
+    pub fade_out: f64,
+    /// 1 is the file's own loudness.
+    pub volume: f64,
+}
+
+impl Sound {
+    /// Seconds of the file that play after trimming.
+    pub fn played(&self) -> f64 {
+        (self.seconds - self.trim_start - self.trim_end).max(0.0)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Motion {
     #[serde(default = "default_fps", skip_serializing_if = "is_default_fps")]
@@ -303,17 +334,19 @@ pub struct Motion {
     pub scenes: Vec<Scene>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub anims: BTreeMap<NodeId, Arc<Anim>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sounds: Vec<Sound>,
 }
 
 impl Default for Motion {
     fn default() -> Self {
-        Motion { fps: DEFAULT_FPS, scenes: Vec::new(), anims: BTreeMap::new() }
+        Motion { fps: DEFAULT_FPS, scenes: Vec::new(), anims: BTreeMap::new(), sounds: Vec::new() }
     }
 }
 
 impl Motion {
     pub fn is_empty(&self) -> bool {
-        self.scenes.is_empty() && self.anims.is_empty()
+        self.scenes.is_empty() && self.anims.is_empty() && self.sounds.is_empty()
     }
 
     pub fn scene(&self, artboard: u32) -> Option<&Scene> {

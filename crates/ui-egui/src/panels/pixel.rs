@@ -1,6 +1,6 @@
-//! The Pixel studio's panel (Window › Pixel): New Pixel Layer, Make Pixel Layer, the pixel selection, and four
-//! applied adjustments (Brightness/Contrast, Hue/Saturation, Levels, Invert). Every button runs a `pixel.*`
-//! command. The tool options (size, hardness, opacity, fill tolerance) sit in the Control bar.
+//! The Pixel studio's panel (Window › Pixel): New Pixel Layer, Make Pixel Layer, the pixel selection, live
+//! adjustments (Brightness/Contrast, Hue/Saturation, Levels, Invert; they are effects) and layer masks. Every button
+//! runs a command. The tool options (size, hardness, opacity, fill tolerance) sit in the Control bar.
 
 use egui::{Button, DragValue, Slider, Ui};
 use serde_json::{Value, json};
@@ -75,44 +75,127 @@ pub fn show(app: &mut BrumApp, ui: &mut Ui) {
             }
         });
         ui.separator();
-        ui.label(tl!("Adjustments apply at once to the selected pixel layer (inside the pixel selection, if there is one). They are not live adjustment layers."));
-        let mut run: Option<(Value, &str)> = None;
-        {
-            let p = &mut app.ui.pixel;
-            ui.strong(tl!("Brightness/Contrast"));
-            number(ui, tl!("Brightness"), &mut p.brightness, -100.0..=100.0);
-            number(ui, tl!("Contrast"), &mut p.contrast, -100.0..=100.0);
-            if ui.button(tl!("Apply brightness and contrast")).clicked() {
-                run = Some((json!({ "kind": "brightnessContrast", "brightness": p.brightness, "contrast": p.contrast }), "Applied brightness and contrast."));
-            }
-            ui.strong(tl!("Hue/Saturation"));
-            number(ui, tl!("Hue"), &mut p.hue, -180.0..=180.0);
-            number(ui, tl!("Saturation"), &mut p.saturation, -100.0..=100.0);
-            number(ui, tl!("Lightness"), &mut p.lightness, -100.0..=100.0);
-            if ui.button(tl!("Apply hue and saturation")).clicked() {
-                run = Some((json!({ "kind": "hueSaturation", "hue": p.hue, "saturation": p.saturation, "lightness": p.lightness }), "Applied hue and saturation."));
-            }
-            ui.strong(tl!("Levels"));
-            number(ui, tl!("Black point"), &mut p.black, 0.0..=254.0);
-            number(ui, tl!("White point"), &mut p.white, 1.0..=255.0);
-            number(ui, tl!("Gamma"), &mut p.gamma, 0.1..=10.0);
-            if ui.button(tl!("Apply levels")).clicked() {
-                run = Some((json!({ "kind": "levels", "black": p.black, "white": p.white, "gamma": p.gamma }), "Applied levels."));
-            }
-            ui.strong(tl!("Invert"));
-            if ui.button(tl!("Invert colours")).clicked() {
-                run = Some((json!({ "kind": "invert" }), "Inverted the colours."));
-            }
-        }
-        if let Some((params, done)) = run {
-            let r = app.run("pixel.adjust", params);
-            say(app, ui.ctx(), r, done);
-        }
+        adjustments(app, ui);
+        ui.separator();
+        masks(app, ui);
         if !app.ui.pixel.notice.is_empty() {
             ui.separator();
             ui.label(app.ui.pixel.notice.clone());
         }
     });
+}
+
+/// The effect each adjustment is, with its name.
+const KINDS: [(&str, &str); 4] =
+    [("adjust.brightnessContrast", "Brightness/Contrast"), ("adjust.hueSaturation", "Hue/Saturation"), ("adjust.levels", "Levels"), ("addon.color.invert", "Invert")];
+
+/// Live adjustments on the selected object: added from the sliders, then shown, hidden, changed or removed. The
+/// pixels themselves stay as they are.
+fn adjustments(app: &mut BrumApp, ui: &mut Ui) {
+    let found = app.session.active().and_then(|st| {
+        let id = *st.selection.objects.first()?;
+        let effects: Vec<(usize, &'static str, bool)> = st
+            .doc
+            .node(id)?
+            .appearance
+            .effects
+            .iter()
+            .enumerate()
+            .filter_map(|(i, e)| KINDS.iter().find(|(kind, _)| *kind == e.id).map(|(_, name)| (i, *name, e.visible)))
+            .collect();
+        Some((id.0, effects))
+    });
+    ui.label(tl!("Adjustments stay editable: the pixels under them are not changed. They cover the whole selected layer."));
+    let Some((id, effects)) = found else {
+        ui.label(tl!("Select a layer to adjust it."));
+        return;
+    };
+    let mut run: Option<(&str, Value, &str)> = None;
+    for (index, name, visible) in effects {
+        ui.horizontal_wrapped(|ui| {
+            let mut on = visible;
+            if ui.checkbox(&mut on, crate::i18n::t(name)).changed() {
+                run = Some(("effect.setParams", json!({ "ids": [id], "item": null, "index": index, "visible": on }), "Changed the adjustment."));
+            }
+            if ui.button(tl!("Update")).on_hover_text(tl!("Gives it the values of the sliders below")).clicked() {
+                if let Some(params) = app.session.active().and_then(|st| st.doc.node(brum_doc::NodeId(id))).and_then(|n| n.appearance.effects.get(index)).map(|e| sliders(&app.ui.pixel, &e.id)) {
+                    run = Some(("effect.setParams", json!({ "ids": [id], "item": null, "index": index, "params": params }), "Changed the adjustment."));
+                }
+            }
+            if ui.button(tl!("Remove")).clicked() {
+                run = Some(("effect.remove", json!({ "ids": [id], "item": null, "index": index }), "Removed the adjustment."));
+            }
+        });
+    }
+    let mut add = None;
+    {
+        let p = &mut app.ui.pixel;
+        ui.strong(tl!("Brightness/Contrast"));
+        number(ui, tl!("Brightness"), &mut p.brightness, -100.0..=100.0);
+        number(ui, tl!("Contrast"), &mut p.contrast, -100.0..=100.0);
+        if ui.button(tl!("Add brightness and contrast")).clicked() {
+            add = Some(KINDS[0].0);
+        }
+        ui.strong(tl!("Hue/Saturation"));
+        number(ui, tl!("Hue"), &mut p.hue, -180.0..=180.0);
+        number(ui, tl!("Saturation"), &mut p.saturation, -100.0..=100.0);
+        number(ui, tl!("Lightness"), &mut p.lightness, -100.0..=100.0);
+        if ui.button(tl!("Add hue and saturation")).clicked() {
+            add = Some(KINDS[1].0);
+        }
+        ui.strong(tl!("Levels"));
+        number(ui, tl!("Black point"), &mut p.black, 0.0..=254.0);
+        number(ui, tl!("White point"), &mut p.white, 1.0..=255.0);
+        number(ui, tl!("Gamma"), &mut p.gamma, 0.1..=10.0);
+        if ui.button(tl!("Add levels")).clicked() {
+            add = Some(KINDS[2].0);
+        }
+        if ui.button(tl!("Add invert")).clicked() {
+            add = Some(KINDS[3].0);
+        }
+        if let Some(kind) = add {
+            run = Some(("effect.apply", json!({ "effect": kind, "params": sliders(p, kind), "ids": [id], "item": null }), "Added the adjustment."));
+        }
+    }
+    if let Some((command, params, done)) = run {
+        let r = app.run(command, params);
+        say(app, ui.ctx(), r, crate::i18n::t(done));
+    }
+}
+
+/// What the sliders say for the effect `kind`.
+fn sliders(p: &PixelUi, kind: &str) -> Value {
+    match kind {
+        "adjust.brightnessContrast" => json!({ "brightness": p.brightness, "contrast": p.contrast }),
+        "adjust.hueSaturation" => json!({ "hue": p.hue, "saturation": p.saturation, "lightness": p.lightness }),
+        "adjust.levels" => json!({ "inputBlack": p.black, "inputWhite": p.white, "gamma": p.gamma }),
+        _ => json!({}),
+    }
+}
+
+fn masks(app: &mut BrumApp, ui: &mut Ui) {
+    let (selected, masked, area) = app.session.active().map_or((false, false, false), |st| {
+        let node = st.selection.objects.first().and_then(|id| st.doc.node(*id));
+        (node.is_some(), node.is_some_and(|n| n.extras().mask.is_some()), st.doc.pixel_selection.is_some())
+    });
+    ui.label(tl!("A mask hides part of the selected layer and keeps its pixels. Select an area first."));
+    let mut run: Option<(&str, Value, &str)> = None;
+    ui.horizontal_wrapped(|ui| {
+        use crate::panels::palette_visuals::add_enabled;
+        if add_enabled(ui, selected && area, Button::new(tl!("Mask to selection"))).clicked() {
+            run = Some(("pixel.mask", json!({}), "Added the mask."));
+        }
+        if add_enabled(ui, selected && area, Button::new(tl!("Hide selection"))).clicked() {
+            run = Some(("pixel.mask", json!({ "invert": true }), "Added the mask."));
+        }
+        if add_enabled(ui, masked, Button::new(tl!("Remove mask"))).clicked() {
+            run = Some(("pixel.removeMask", json!({}), "Removed the mask."));
+        }
+    });
+    if let Some((command, params, done)) = run {
+        let r = app.run(command, params);
+        say(app, ui.ctx(), r, crate::i18n::t(done));
+    }
 }
 
 /// The Control bar's options while a Pixel tool is chosen: size, hardness and opacity for the brush and
@@ -195,7 +278,7 @@ pub fn layer_controls(app: &mut BrumApp, ui: &mut Ui) {
                 say(app, ui.ctx(), r, tl!("Selected the whole layer."));
             }
         }
-        if ui.add_enabled(has_selection, Button::new(tl!("Clear selection"))).clicked() {
+        if crate::panels::palette_visuals::add_enabled(ui, has_selection, Button::new(tl!("Clear selection"))).clicked() {
             let r = app.run("pixel.select", json!({ "shape": "clear" }));
             say(app, ui.ctx(), r, tl!("Selection cleared."));
         }

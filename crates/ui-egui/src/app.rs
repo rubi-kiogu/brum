@@ -559,7 +559,9 @@ impl BrumApp {
         // The canvas steps through the zoom stops of the current window's display.
         // The runtime mirrors the interface, egui's own widgets included, when the root runs right to left.
         let mut root = root_env(&self.session.prefs, native_ppp, self.print_ppi()).direction(self.ui_direction());
-        root.tab_toggles_chrome = !menus::home_showing(self);
+        // Tab hides the panels only while the canvas was the last thing clicked; from the keyboard it moves on.
+        let drawing = self.ui_ctx.as_ref().is_some_and(|ctx| ctx.data(|d| d.get_temp(tab_hides_id())).unwrap_or(false));
+        root.tab_toggles_chrome = drawing && !menus::home_showing(self);
         FrameInput::new(root).commands(menus::model::command_input(self)).host(self.host.clone())
     }
 
@@ -848,6 +850,10 @@ impl BrumApp {
             self.perf.early_events_ms = 0.0;
         }
         self.adopt_context(&ctx);
+        // The canvas sets this again, later in the frame, when the press was on it.
+        if ctx.input(|i| i.pointer.any_pressed()) {
+            ctx.data_mut(|d| d.insert_temp(tab_hides_id(), false));
+        }
         updates_ui::frame_drawn(self, &ctx);
         self.note_confined_drop(&ctx);
         let confined = self.automation_scope(&ctx);
@@ -859,6 +865,7 @@ impl BrumApp {
                 }
                 self.ui_frame(ui);
                 crate::panels::motion::drive(self, &ctx);
+                crate::panels::motion::drive_sound(self);
                 self.window_keys(&ctx);
                 io::save::after_ui(self, &ctx);
                 // What the canvas, a panel, a dialog or a window key changed in this pass reaches
@@ -1053,6 +1060,10 @@ pub(crate) fn interface_direction(choice: &str, lang: i18n::Lang) -> craft::i18n
 /// over the display's `native_ppp`), Show Tool Tips, the zoom stops (100% at `print` screen points
 /// to an inch, [`crate::state::print_ppi`]) and which drags scrub a value (Scrub Numeric Fields: the
 /// side label only, or nothing).
+pub(crate) fn tab_hides_id() -> egui::Id {
+    egui::Id::unique("tab-hides-panels")
+}
+
 pub(crate) fn root_env(prefs: &brum_engine::Prefs, native_ppp: f32, print: Option<f64>) -> RootEnv {
     let (theme, mode, accent) = theme::root_theme(prefs);
     let scaling = applied_ui_scaling(prefs.ui_scaling);

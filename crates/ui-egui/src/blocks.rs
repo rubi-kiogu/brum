@@ -18,7 +18,7 @@ use serde_json::json;
 use crate::BrumApp;
 use crate::studio::Studio;
 
-const INK: Color32 = Color32::from_rgb(0x2d, 0x28, 0x25);
+pub(crate) const INK: Color32 = Color32::from_rgb(0x2d, 0x28, 0x25);
 const PAPER: Color32 = Color32::from_rgb(0xf5, 0xf1, 0xea);
 const PISTACHIO: Color32 = Color32::from_rgb(0xd6, 0xd2, 0x5d);
 const SKY: Color32 = Color32::from_rgb(0xcf, 0xe8, 0xfa);
@@ -253,6 +253,12 @@ pub(crate) fn show(app: &mut BrumApp, ctx: &egui::Context, area: Rect) {
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing = vec2(0.0, MARGIN);
+                    // Where the keyboard is: its block is outlined, and scrolled to when the focus moves.
+                    let focus = ui.ctx().memory(|m| m.focused()).and_then(|id| Some((id, ui.ctx().read_response(id)?.rect)));
+                    let moved_to = focus.map(|(id, _)| id);
+                    let last = egui::Id::unique("brum-blocks-focus");
+                    let moved = ui.data(|d| d.get_temp::<Option<egui::Id>>(last)).flatten() != moved_to;
+                    ui.data_mut(|d| d.insert_temp(last, moved_to));
                     let mut middles = Vec::new();
                     let mut dropped = None;
                     for panel in &list {
@@ -272,6 +278,14 @@ pub(crate) fn show(app: &mut BrumApp, ctx: &egui::Context, area: Rect) {
                             ui.set_opacity(ui.ctx().animate_bool_with_time(egui::Id::new(("block-in", panel)), true, 0.25));
                             block(app, ui, panel, rect, folded);
                         });
+                        if let Some((_, at)) = focus
+                            && rect.contains(at.center())
+                        {
+                            ui.painter().rect_stroke(rect, CornerRadius::same(22), Stroke::new(2.0, INK), StrokeKind::Inside);
+                            if moved {
+                                ui.scroll_to_rect(at, None);
+                            }
+                        }
                         if handle.dragged() {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                             ui.painter().rect_stroke(rect, CornerRadius::same(22), Stroke::new(3.0, PISTACHIO), StrokeKind::Inside);
@@ -430,11 +444,15 @@ pub(crate) fn navbar(app: &mut BrumApp, ui: &mut Ui) {
         });
         right = place.left() - 8.0;
     }
+    // Where the names would run into the document's tab, the studios show their marks alone.
+    let named: f32 = Studio::ALL.iter().map(|s| painter.layout_no_wrap(tl!(s.label()).to_string(), FontId::proportional(14.0), INK).size().x + 60.0).sum();
+    let narrow = right - named < flat + curve;
     for studio in Studio::ALL.into_iter().rev() {
         let on = studio == app.ui.studio && !home;
         let name = tl!(studio.label());
         let galley = painter.layout_no_wrap(name.to_string(), FontId::proportional(14.0), INK);
-        let rect = Rect::from_min_size(pos2(right - galley.size().x - 54.0, band.center().y - 20.0), vec2(galley.size().x + 54.0, 40.0));
+        let wide = if narrow { 40.0 } else { galley.size().x + 54.0 };
+        let rect = Rect::from_min_size(pos2(right - wide, band.center().y - 20.0), vec2(wide, 40.0));
         let response = ui.interact(rect, ui.id().with(("studio", studio.id())), Sense::click());
         response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
         let fill = if on { PISTACHIO } else if response.hovered() { SKY } else { PAPER };
@@ -442,8 +460,11 @@ pub(crate) fn navbar(app: &mut BrumApp, ui: &mut Ui) {
         if response.has_focus() {
             painter.rect_stroke(rect.expand(3.0), CornerRadius::same(23), Stroke::new(2.0, SKY), StrokeKind::Outside);
         }
-        studio_glyph(&painter, studio, pos2(rect.left() + 24.0, rect.center().y));
-        painter.galley(pos2(rect.left() + 38.0, rect.center().y - galley.size().y / 2.0), galley, INK);
+        studio_glyph(&painter, studio, pos2(rect.left() + if narrow { 20.0 } else { 24.0 }, rect.center().y));
+        if !narrow {
+            painter.galley(pos2(rect.left() + 38.0, rect.center().y - galley.size().y / 2.0), galley, INK);
+        }
+        let response = if narrow { response.on_hover_text(name) } else { response };
         if response.clicked() {
             chosen = Some(studio);
         }

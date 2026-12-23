@@ -225,7 +225,7 @@ async fn run(host: Host, canvas: web_sys::HtmlCanvasElement, moving: Option<Movi
                 log::error!("brum-web: no pen input: {}", js_err(e));
             }
             if let Some(el) = element(LOADING_ID) {
-                el.remove();
+                el.set_class_name("done");
             }
         }
         (Err(e), None) => {
@@ -263,7 +263,7 @@ fn detect_language() {
         tags.extend(navigator.language());
     }
     i18n::set_system_locales(tags.as_slice());
-    if let Some(el) = element(LOADING_ID) {
+    if let Some(el) = element("brum_loading_text") {
         el.set_text_content(Some(i18n::message(i18n::system_lang(), "Loading Brum…").as_str()));
     }
 }
@@ -422,6 +422,8 @@ fn notice(lines: &[&str]) {
             el
         }
     };
+    // The loader may have faded out already: the message brings it back.
+    el.set_class_name("");
     el.set_text_content(None);
     for line in lines {
         let text = i18n::message(i18n::system_lang(), line);
@@ -573,9 +575,36 @@ impl eframe::App for WebShell {
     }
 }
 
+/// Plays the timeline's mixed sound through one audio element, from a number of seconds in; `None` stops it.
+fn sound_player() -> Box<dyn FnMut(Option<(&[u8], f64)>)> {
+    let mut current: Option<(web_sys::HtmlAudioElement, String)> = None;
+    Box::new(move |play| {
+        if let Some((audio, url)) = current.take() {
+            let _ = audio.pause();
+            let _ = web_sys::Url::revoke_object_url(&url);
+        }
+        let Some((wav, at)) = play else { return };
+        let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(wav));
+        let options = web_sys::BlobPropertyBag::new();
+        options.set_type("audio/wav");
+        let Ok(url) = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options).and_then(|b| web_sys::Url::create_object_url_with_blob(&b)) else {
+            return;
+        };
+        let Ok(audio) = web_sys::HtmlAudioElement::new_with_src(&url) else {
+            let _ = web_sys::Url::revoke_object_url(&url);
+            return;
+        };
+        audio.set_current_time(at.max(0.0));
+        // A browser that refuses to play without a click leaves the timeline silent; the next Play tries again.
+        let _ = audio.play();
+        current = Some((audio, url));
+    })
+}
+
 fn services(inbox: OpenInboxes, place_inbox: PlaceInbox, locks: Option<WebLocks>, shelf: Arc<crate::shelf::WebShelf>, ctx: egui::Context) -> Services {
     Services {
         blocks: true,
+        play_sound: Some(sound_player()),
         shelf: Some(shelf),
         // Plug-ins are checked and filters run in workers of their own, off the page.
         plugin_workers: brum_ui_egui::plugin_runs::workers(Box::new(crate::plugin_workers::PageWorkers { ctx })),

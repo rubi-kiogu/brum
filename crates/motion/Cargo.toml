@@ -17,6 +17,8 @@ craft-webp = { workspace = true }
 craft-zip = { workspace = true }
 craft-image-codecs = { workspace = true }
 craft-media = { workspace = true }
+craft-audio = { workspace = true }
+brum-envelope = { workspace = true }
 brum-doc = { workspace = true }
 brum-color = { workspace = true }
 brum-render = { workspace = true }

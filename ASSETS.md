@@ -49,6 +49,7 @@ The rectangle, ellipse and polyline fixtures in `crates/doc/src/blend.rs`, `crat
 | `epaint_default_fonts/fonts/egui-icons.ttf` (egui dependency) | John Slegers (emoji-icon-font) | https://github.com/storytold/egui/blob/6d518fc799681571963842f95b55a6b68431b15a/crates/epaint_default_fonts/fonts/egui-icons.txt; original https://github.com/jslegers/emoji-icon-font | MIT (full text in NOTICE) | Small special-icon subset embedded by default_fonts |
 | `epaint_default_fonts/fonts/emoji-icon-font.ttf` (egui dependency) | John Slegers | https://github.com/storytold/egui/blob/6d518fc799681571963842f95b55a6b68431b15a/crates/epaint_default_fonts/fonts/emoji-icon-font-mit-license.txt; original https://github.com/jslegers/emoji-icon-font | MIT (full text in NOTICE) | Parent face embedded by monochrome_emoji_fonts |
 | `public/brand/brum-iso.svg` | Brum project owner | Original artwork | Not open source (`assets/app-icon/LICENSE.txt`) | Brum logo |
+| `apps/brum-web/index.html` (inline "Kiogu" logo) | Brum project owner | Original artwork | Not open source (`assets/app-icon/LICENSE.txt`) | "Designed by Kiogu" credit |
 | `public/brand/brum-logo.svg` | Brum project owner | Original artwork | Not open source (`assets/app-icon/LICENSE.txt`) | Brum logo |
 | `public/brand/brum-logo-h.svg` | Brum project owner | Original artwork | Not open source (`assets/app-icon/LICENSE.txt`) | Brum logo |
 | `assets/app-icon/brum.svg` | Brum project owner | Rendered from `public/brand/brum-iso.svg` | Not open source (`assets/app-icon/LICENSE.txt`) | Brum app icon |

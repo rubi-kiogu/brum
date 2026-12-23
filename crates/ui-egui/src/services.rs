@@ -87,6 +87,8 @@ pub struct Services {
     /// Web: files the page's script handed over (`window.brum.openFile`). They open as
     /// automation's.
     pub page_inbox: Option<Inbox>,
+    /// Web: plays a WAV from a number of seconds in, or stops (`None`): the sound that goes with the timeline.
+    pub play_sound: Option<Box<dyn FnMut(Option<(&[u8], f64)>)>>,
     /// Web: trigger a browser download instead of writing a path.
     pub download: Option<DownloadFn>,
     /// Files that arrived asynchronously to be placed (web: dropped on the canvas).

@@ -60,6 +60,7 @@ craft-raster3d = { git = "https://github.com/storytold/craft-libs", rev = "e90dd
 # The anchor-based path model, shape generators, hit testing and shape recognition over kurbo.
 craft-video = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119", features = ["h264-encode"] }
 craft-media = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
+craft-audio = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119", default-features = false, features = ["decode-native", "aac-encode", "pcm-encode"] }
 craft-time = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
 craft-geom = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
 # Booleans (Pathfinder), Shape Builder regions, Live Paint planar maps, offset, outline stroke and simplify.

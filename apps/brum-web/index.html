@@ -16,6 +16,7 @@
   <link rel="icon" type="image/svg+xml" href="icons/com.kiogu.brum.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/32/com.kiogu.brum.png">
   <link rel="apple-touch-icon" href="icons/256/com.kiogu.brum.png">
+  <link data-trunk rel="copy-file" href="../../public/brand/brum-iso.svg" data-target-path="icons" />
   <link data-trunk rel="rust" data-bin="brum-web" data-wasm-opt="z" data-weak-refs />
   <!-- The plug-in worker: checks plug-ins being installed and runs filters off the page (apps/brum-plugin-worker). -->
   <link data-trunk rel="rust" href="../brum-plugin-worker/Cargo.toml" data-bin="brum-plugin-worker" data-type="worker" data-loader-shim data-wasm-opt="z" />
@@ -26,16 +27,47 @@
       -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
     /* Inside the safe areas (notch, home indicator) of a full-screen app. */
     #brum_canvas { position: absolute; top: env(safe-area-inset-top, 0); right: env(safe-area-inset-right, 0);
-      bottom: env(safe-area-inset-bottom, 0); left: env(safe-area-inset-left, 0);
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 1.75rem); left: env(safe-area-inset-left, 0);
       width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
-      height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+      height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1.75rem);
       display: block; touch-action: none; }
-    #brum_loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      color: #2d2825; font: 14px system-ui, sans-serif; pointer-events: none; }
+    /* The loader: the mark turns while the app arrives, then the whole sheet fades to show it. */
+    #brum_loading { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; gap: 1.25rem;
+      align-items: center; justify-content: center; background: #f5f1ea; color: #2d2825;
+      font: 0.875rem "Season Sans", system-ui, sans-serif; transition: opacity .6s ease, visibility .6s; }
+    #brum_loading.done { opacity: 0; visibility: hidden; pointer-events: none; }
+    #brum_mark { width: 4.5rem; height: 4.5rem; background: #2d2825;
+      -webkit-mask: url(icons/brum-iso.svg) center / contain no-repeat; mask: url(icons/brum-iso.svg) center / contain no-repeat;
+      animation: brum-turn 2.4s cubic-bezier(.65,0,.35,1) infinite; }
+    @keyframes brum-turn { 50% { transform: rotate(180deg) scale(.82); } 100% { transform: rotate(360deg); } }
+    /* The credit, in a strip of its own under the app. Its logo draws itself, then fills; hover draws it again. */
+    #brum_credit { position: absolute; right: 1rem; bottom: env(safe-area-inset-bottom, 0px); height: 1.75rem;
+      display: flex; align-items: center; gap: .4rem; color: #2d2825; text-decoration: none;
+      font: 0.75rem "Season Sans", system-ui, sans-serif; }
+    #brum_credit svg { height: 1rem; width: auto; overflow: visible; }
+    #brum_credit path { fill: #2d2825; stroke: #2d2825; stroke-width: 10; stroke-dasharray: 1;
+      animation: kiogu-draw 2.2s ease .4s both; }
+    #brum_credit:hover path, #brum_credit:focus-visible path { animation-name: kiogu-again; animation-delay: 0s; }
+    #brum_credit:focus-visible { outline: .125rem solid #7b93e8; outline-offset: -.125rem; border-radius: .5rem; }
+    @keyframes kiogu-draw { from { stroke-dashoffset: 1; fill-opacity: 0; } 70% { stroke-dashoffset: 0; fill-opacity: 0; } to { stroke-dashoffset: 0; fill-opacity: 1; } }
+    @keyframes kiogu-again { from { stroke-dashoffset: 1; fill-opacity: 0; } 70% { stroke-dashoffset: 0; fill-opacity: 0; } to { stroke-dashoffset: 0; fill-opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { #brum_mark, #brum_credit path { animation: none !important; } #brum_loading { transition: none; } }
   </style>
 </head>
 <body>
   <canvas id="brum_canvas"></canvas>
-  <div id="brum_loading">Loading Brum&hellip;</div>
+  <a id="brum_credit" href="https://rubisdesk.com" target="_blank" rel="noopener">
+    Designed by
+    <svg viewBox="0 0 1405.59 551.89" role="img" aria-label="Kiogu">
+        <path pathLength="1" d="M471.72,81.87c0,18.47-14.44,31.18-32.92,31.18s-33.49-12.71-33.49-31.18c0-17.31,14.44-30.59,33.49-30.59s32.92,13.28,32.92,30.59ZM411.1,147.71h55.43v270.22h-55.43V147.71Z"/>
+        <path pathLength="1" d="M647.41,144.24c80.26,0,142.03,58.32,142.03,136.27s-64.08,137.41-142.03,137.41-142.03-58.32-142.03-137.41,62.35-136.27,142.03-136.27ZM647.41,196.2c-46.77,0-84.88,36.95-84.88,84.31s38.68,85.45,84.88,85.45,84.88-36.95,84.88-85.45-37.54-84.31-84.88-84.31Z"/>
+        <path pathLength="1" d="M833.51,551.89c0-77.95,62.35-136.27,142.03-136.27s142.03,58.32,142.03,136.27M1060.42,551.89c0-47.36-37.54-84.31-84.88-84.31s-84.88,36.95-84.88,84.31"/>
+        <path pathLength="1" d="M975.54,144.24c80.26,0,142.03,58.32,142.03,136.27s-64.08,137.41-142.03,137.41-142.03-58.32-142.03-137.41,62.35-136.27,142.03-136.27ZM975.54,196.2c-46.77,0-84.88,36.95-84.88,84.31s38.68,85.45,84.88,85.45,84.88-36.95,84.88-85.45-37.54-84.31-84.88-84.31Z"/>
+        <path pathLength="1" d="M1217.93,146.54v160.51c0,34.06,20.78,61.78,56.58,62.35,41.01,0,73.33-36.36,73.33-77.36v-145.49h57.75v269.08h-57.75v-56.58c-17.9,36.95-57.75,58.89-96.43,58.89-55.99,0-90.64-42.17-90.64-106.25v-165.13h57.15Z"/>
+        <path pathLength="1" d="M223.48,206.16l153.87,218.1-65.69,1.2-120.91-170.76-111.46,154.67c-7.96,11.05-34.84,18.74-48.53,16.81C17.15,424.25-.1,401.08,0,382.31L2.11,51.28h54.12l1.41,293.6L246.63,51.28h68.45l-91.59,154.88Z"/>
+        <path pathLength="1" d="M999.94,40.44c5.96-23.25,27.06-40.44,52.17-40.44h29.58c29.74,0,53.85,24.11,53.85,53.85v29.58c0,10.04-2.75,19.43-7.53,27.48l15.09-15.09c2.98-2.98,8.09-.87,8.09,3.35v21.14c0,2.62-2.12,4.74-4.74,4.74h-30.57c-9.3,7.65-21.21,12.24-34.18,12.24h-5.87v69.13h-4.3v-69.13h-12.31v69.13h-4.3v-69.13h-2.81c-29.74,0-53.85-24.11-53.85-53.85v-14.41l-28.58-28.58h30.27ZM1026.49,56.5c3.74,0,6.77-3.03,6.77-6.77s-3.03-6.77-6.77-6.77-6.77,3.03-6.77,6.77,3.03,6.77,6.77,6.77Z"/>
+    </svg>
+  </a>
+  <div id="brum_loading"><div id="brum_mark" aria-hidden="true"></div><p id="brum_loading_text" role="status">Loading Brum&hellip;</p></div>
 </body>
 </html>

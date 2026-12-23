@@ -64,6 +64,21 @@ pub struct ImportedShape {
     pub fill: Option<[u8; 3]>,
     pub stroke: Option<[u8; 3]>,
     pub weight: f64,
+    /// The gradient that fills it, in place of `fill`.
+    pub gradient: Option<ImportedGradient>,
+    /// 0..1.
+    pub opacity: f64,
+    /// The drop shadow's effect parameters.
+    pub shadow: Option<Value>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ImportedGradient {
+    pub radial: bool,
+    /// Where (0..1) and which colour.
+    pub stops: Vec<(f32, [u8; 3])>,
+    /// Degrees, counterclockwise.
+    pub angle: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -266,8 +281,31 @@ fn para_attrs_of(e: &El) -> Attrs {
     if let Some(v) = e.attr_bool("Hyphenation") {
         m.insert("hyphenate".into(), json!(v));
     }
+    if let Some(list) = e.child("Properties").and_then(|p| p.child("TabList")) {
+        let mut tabs: Vec<(f64, Value)> = list
+            .find_all("ListItem")
+            .filter_map(|item| {
+                let text = |k: &str| item.child(k).map(|c| c.text().into_owned());
+                let position = text("Position")?.trim().parse::<f64>().ok().filter(|v| v.is_finite())?;
+                let align = text("Alignment").unwrap_or_default();
+                let align = TABS.iter().find(|(_, i)| *i == align.trim()).map_or("left", |(b, _)| *b);
+                let leader: String = text("Leader").unwrap_or_default().chars().take(8).collect();
+                let on = text("AlignmentCharacter").and_then(|c| c.chars().next()).unwrap_or('.');
+                Some((position, json!({ "position": position, "align": align, "leader": leader, "alignOn": on })))
+            })
+            .take(64)
+            .collect();
+        tabs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        m.insert("tabs".into(), Value::Array(tabs.into_iter().map(|t| t.1).collect()));
+    }
     m
 }
+
+fn is_para_key(key: &str) -> bool {
+    matches!(key, "justify" | "left_indent" | "right_indent" | "first_line_indent" | "space_before" | "space_after" | "hyphenate" | "tabs")
+}
+
+const TABS: [(&str, &str); 4] = [("left", "LeftAlign"), ("center", "CenterAlign"), ("right", "RightAlign"), ("decimal", "CharacterAlign")];
 
 fn read_styles(top: &[El], sw: &BTreeMap<String, [u8; 3]>, out: &mut Imported) {
     for t in top {
@@ -295,28 +333,58 @@ fn read_styles(top: &[El], sw: &BTreeMap<String, [u8; 3]>, out: &mut Imported) {
 fn story_paras(story: &El, sw: &BTreeMap<String, [u8; 3]>, specials: &mut usize) -> Vec<ImportedPara> {
     let mut paras: Vec<ImportedPara> = vec![];
     let mut cur = ImportedPara::default();
-    fn walk(e: &El, sw: &BTreeMap<String, [u8; 3]>, cur: &mut ImportedPara, paras: &mut Vec<ImportedPara>, cs: &(Option<String>, Attrs), specials: &mut usize) {
+    fn walk(e: &El, sw: &BTreeMap<String, [u8; 3]>, cur: &mut ImportedPara, paras: &mut Vec<ImportedPara>, cs: &(Option<String>, Attrs), specials: &mut usize, notes: &mut Vec<Vec<ImportedPara>>) {
         for n in &e.children {
             match n {
                 Node::El(c) => match c.local() {
                     "Properties" => {}
+                    // Kept as text: the note's number here, its words at the end of the story.
+                    "Footnote" => {
+                        let mut inner = vec![];
+                        let mut first = ImportedPara::default();
+                        walk(c, sw, &mut first, &mut inner, &(None, Attrs::new()), specials, notes);
+                        inner.push(first);
+                        notes.push(inner);
+                        cur.runs.push(ImportedRun { text: format!("[{}]", notes.len()), style: cs.0.clone(), attrs: cs.1.clone() });
+                    }
+                    // Brum has no tables: one paragraph for each row, with a tab between cells.
+                    "Table" => {
+                        let mut rows: BTreeMap<u32, BTreeMap<u32, String>> = BTreeMap::new();
+                        for cell in c.children("Cell") {
+                            let Some((column, row)) = cell.attr("Name").and_then(|n| n.split_once(':')) else { continue };
+                            let (Ok(column), Ok(row)) = (column.parse::<u32>(), row.parse::<u32>()) else { continue };
+                            let mut inner = vec![];
+                            let mut first = ImportedPara::default();
+                            walk(cell, sw, &mut first, &mut inner, &(None, Attrs::new()), specials, notes);
+                            inner.push(first);
+                            rows.entry(row).or_default().insert(column, plain(&inner).replace('\n', " "));
+                        }
+                        for cells in rows.into_values() {
+                            if !cur.runs.is_empty() {
+                                let next = ImportedPara { style: cur.style.clone(), attrs: cur.attrs.clone(), runs: vec![] };
+                                paras.push(std::mem::replace(cur, next));
+                            }
+                            let text = cells.into_values().collect::<Vec<_>>().join("\t");
+                            cur.runs.push(ImportedRun { text, style: cs.0.clone(), attrs: cs.1.clone() });
+                        }
+                    }
                     "ParagraphStyleRange" => {
                         if cur.runs.is_empty() {
                             cur.style = c.attr("AppliedParagraphStyle").and_then(|s| short_style("ParagraphStyle", s));
                             cur.attrs = para_attrs_of(c);
                         }
-                        walk(c, sw, cur, paras, cs, specials);
+                        walk(c, sw, cur, paras, cs, specials, notes);
                     }
                     "CharacterStyleRange" => {
                         let s = (c.attr("AppliedCharacterStyle").and_then(|s| short_style("CharacterStyle", s)), char_attrs_of(c, sw));
-                        walk(c, sw, cur, paras, &s, specials);
+                        walk(c, sw, cur, paras, &s, specials, notes);
                     }
                     "Content" => cur.runs.push(ImportedRun { text: c.text().into_owned(), style: cs.0.clone(), attrs: cs.1.clone() }),
                     "Br" => {
                         let next = ImportedPara { style: cur.style.clone(), attrs: cur.attrs.clone(), runs: vec![] };
                         paras.push(std::mem::replace(cur, next));
                     }
-                    _ => walk(c, sw, cur, paras, cs, specials),
+                    _ => walk(c, sw, cur, paras, cs, specials, notes),
                 },
                 Node::Pi { target, data } if target == "ACE" => {
                     if data.trim() == "18" {
@@ -329,13 +397,75 @@ fn story_paras(story: &El, sw: &BTreeMap<String, [u8; 3]>, specials: &mut usize)
             }
         }
     }
-    walk(story, sw, &mut cur, &mut paras, &(None, Attrs::new()), specials);
+    let mut notes = vec![];
+    walk(story, sw, &mut cur, &mut paras, &(None, Attrs::new()), specials, &mut notes);
     paras.push(cur);
+    for (i, mut note) in notes.into_iter().enumerate() {
+        if let Some(run) = note.first_mut().and_then(|p| p.runs.first_mut()) {
+            run.text = format!("[{}] {}", i + 1, run.text.trim_start());
+        }
+        paras.extend(note);
+    }
     paras
 }
 
 fn plain(paras: &[ImportedPara]) -> String {
     paras.iter().map(|p| p.runs.iter().map(|r| r.text.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
+}
+
+/// Every page item under `e` with the transform of the groups around it.
+fn page_items<'a>(e: &'a El, m: [f64; 6], depth: usize, out: &mut Vec<(&'a El, [f64; 6])>) {
+    if depth > 64 {
+        return;
+    }
+    for n in &e.children {
+        let Node::El(c) = n else { continue };
+        if matches!(c.local(), "TextFrame" | "Rectangle" | "Oval" | "Polygon" | "GraphicLine") {
+            out.push((c, m));
+        }
+        let inside = if c.local() == "Group" { mul(m, tf(c)) } else { m };
+        page_items(c, inside, depth + 1, out);
+    }
+}
+
+fn moved(sub: Vec<(Vec<[(f64, f64); 3]>, bool)>, m: [f64; 6]) -> Vec<(Vec<[(f64, f64); 3]>, bool)> {
+    sub.into_iter().map(|(pts, closed)| (pts.into_iter().map(|p| [apply(m, p[0]), apply(m, p[1]), apply(m, p[2])]).collect(), closed)).collect()
+}
+
+/// The gradients the package names, by their ids.
+fn gradients(top: &[El], sw: &BTreeMap<String, [u8; 3]>) -> BTreeMap<String, ImportedGradient> {
+    let mut out = BTreeMap::new();
+    for t in top {
+        for g in (t.local() == "Gradient").then_some(t).into_iter().chain(t.find_all("Gradient")) {
+            let Some(id) = g.attr("Self") else { continue };
+            let stops: Vec<(f32, [u8; 3])> = g
+                .find_all("GradientStop")
+                .filter_map(|s| {
+                    let at = (s.attr_f64("Location").unwrap_or(0.0) / 100.0).clamp(0.0, 1.0) as f32;
+                    Some((at, *sw.get(s.attr("StopColor")?)?))
+                })
+                .take(64)
+                .collect();
+            if stops.len() >= 2 {
+                out.insert(id.to_string(), ImportedGradient { radial: g.attr("Type") == Some("Radial"), stops, angle: 0.0 });
+            }
+        }
+    }
+    out
+}
+
+/// An item's opacity (0..1) and drop shadow.
+fn transparency(item: &El, sw: &BTreeMap<String, [u8; 3]>) -> (f64, Option<Value>) {
+    let Some(set) = item.child("TransparencySetting") else { return (1.0, None) };
+    let opacity = set.child("BlendingSetting").and_then(|b| b.attr_f64("Opacity")).filter(|v| v.is_finite()).map_or(1.0, |v| (v / 100.0).clamp(0.0, 1.0));
+    let shadow = set.child("DropShadowSetting").filter(|d| d.attr("Mode") == Some("Drop")).map(|d| {
+        let n = |k: &str, or: f64| d.attr_f64(k).filter(|v| v.is_finite()).unwrap_or(or);
+        let c = d.attr("EffectColor").and_then(|c| sw.get(c)).copied().unwrap_or([0, 0, 0]);
+        let mode = d.attr("BlendMode").unwrap_or("Multiply");
+        let mode = mode.chars().next().map(|f| f.to_ascii_lowercase().to_string() + mode.get(f.len_utf8()..).unwrap_or("")).unwrap_or_default();
+        json!({ "mode": mode, "opacity": n("Opacity", 75.0), "x": n("XOffset", 7.0), "y": n("YOffset", 7.0), "blur": n("Size", 5.0), "color": format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]) })
+    });
+    (opacity, shadow)
 }
 
 fn shape_points(item: &El) -> Vec<(Vec<[(f64, f64); 3]>, bool)> {
@@ -394,13 +524,15 @@ pub fn read(bytes: &[u8]) -> Result<Imported, String> {
         }
     }
     read_styles(&doc.top, &sw, &mut out);
+    let grads = gradients(&doc.top, &sw);
     // Stories first, so frames and masters can use their text.
     let mut specials = 0;
-    let mut tables = 0;
+    let (mut tables, mut footnotes) = (0, 0);
     let mut story_paras_by_id: BTreeMap<String, Vec<ImportedPara>> = BTreeMap::new();
     for t in &doc.top {
         if t.local() == "Story" {
             tables += t.find_all("Table").count();
+            footnotes += t.find_all("Footnote").count();
             story_paras_by_id.insert(t.attr("Self").unwrap_or("").to_string(), story_paras(t, &sw, &mut specials));
         }
     }
@@ -413,8 +545,7 @@ pub fn read(bytes: &[u8]) -> Result<Imported, String> {
         order: usize,
     }
     let mut frs: Vec<Fr> = vec![];
-    let (mut off_page, mut groups, mut links_lost, mut two_page_masters) = (0, 0, 0, 0);
-    let mut item_count = 0usize;
+    let (mut off_page, mut links_lost, mut two_page_masters) = (0, 0, 0);
     let none = |s: Option<&str>| s.filter(|v| *v != "n").unwrap_or("").to_string();
     let rgb_attr = |e: &El, k: &str| e.attr(k).and_then(|c| sw.get(c)).copied();
     for top in &doc.top {
@@ -433,14 +564,16 @@ pub fn read(bytes: &[u8]) -> Result<Imported, String> {
                     two_page_masters += 1;
                 }
                 let mut items = vec![];
-                for item in top.descendants() {
+                let mut found = vec![];
+                page_items(top, IDENT, 0, &mut found);
+                for (item, gm) in found {
                     match item.local() {
                         "Rectangle" | "Oval" | "Polygon" => {
-                            let (Some(fill), Some(b)) = (rgb_attr(item, "FillColor"), bounds_pts(&shape_points(item))) else { continue };
+                            let (Some(fill), Some(b)) = (rgb_attr(item, "FillColor"), bounds_pts(&moved(shape_points(item), gm))) else { continue };
                             items.push(MasterItem::Rect { rect: [b[0] - origin.0, b[1] - origin.1, b[2] - b[0], b[3] - b[1]], fill });
                         }
                         "TextFrame" => {
-                            let Some(b) = bounds_pts(&shape_points(item)) else { continue };
+                            let Some(b) = bounds_pts(&moved(shape_points(item), gm)) else { continue };
                             let paras = story_paras_by_id.get(item.attr("ParentStory").unwrap_or("")).cloned().unwrap_or_default();
                             let first = paras.iter().flat_map(|p| p.runs.iter()).next();
                             let size = first.and_then(|r| r.attrs.get("size")).and_then(Value::as_f64).unwrap_or(10.0);
@@ -513,14 +646,11 @@ pub fn read(bytes: &[u8]) -> Result<Imported, String> {
                     let pg = &mut out.pages[pages_here[0].index];
                     if o == "Horizontal" { pg.h_guides.push(loc) } else { pg.v_guides.push(loc) }
                 }
-                groups += top.find_all("Group").count();
-                for item in top.descendants() {
+                let mut found = vec![];
+                page_items(top, IDENT, 0, &mut found);
+                for (item, gm) in found {
                     let kind = item.local();
-                    if !matches!(kind, "TextFrame" | "Rectangle" | "Oval" | "Polygon" | "GraphicLine") {
-                        continue;
-                    }
-                    item_count += 1;
-                    let sub = shape_points(item);
+                    let sub = moved(shape_points(item), gm);
                     let Some(b) = bounds_pts(&sub) else { continue };
                     let Some(pg) = page_of((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0) else {
                         off_page += 1;
@@ -559,7 +689,12 @@ pub fn read(bytes: &[u8]) -> Result<Imported, String> {
                         ("GraphicLine", _) => "line",
                         _ => "polygon",
                     };
+                    let gradient = item.attr("FillColor").and_then(|c| grads.get(c)).map(|g| ImportedGradient { angle: item.attr_f64("GradientFillAngle").unwrap_or(0.0), ..g.clone() });
+                    let (opacity, shadow) = transparency(item, &sw);
                     out.shapes.push(ImportedShape {
+                        gradient,
+                        opacity,
+                        shadow,
                         page: pg.index,
                         kind: shape_kind.to_string(),
                         subpaths: sub,
@@ -572,7 +707,6 @@ pub fn read(bytes: &[u8]) -> Result<Imported, String> {
             _ => {}
         }
     }
-    let _ = item_count;
     for (id, paras) in &story_paras_by_id {
         let mut mine: Vec<&Fr> = frs.iter().filter(|f| f.story == *id).collect();
         if mine.is_empty() {
@@ -593,12 +727,34 @@ pub fn read(bytes: &[u8]) -> Result<Imported, String> {
         ordered.extend(mine);
         out.stories.push(ImportedStory { text: plain(paras), paras: paras.clone(), frames: ordered.into_iter().map(|f| f.frame.clone()).collect() });
     }
+    // A paragraph style here holds paragraph settings only: what it says about characters goes on the text.
+    let styles: BTreeMap<String, ImportedStyle> = out.para_styles.iter().map(|s| (s.name.clone(), s.clone())).collect();
+    for story in &mut out.stories {
+        for para in &mut story.paras {
+            let mut next = para.style.clone();
+            for _ in 0..32 {
+                let Some(style) = next.and_then(|n| styles.get(&n)) else { break };
+                for run in &mut para.runs {
+                    for (k, v) in style.attrs.iter().filter(|(k, _)| !is_para_key(k)) {
+                        run.attrs.entry(k.clone()).or_insert_with(|| v.clone());
+                    }
+                }
+                next = style.based_on.clone();
+            }
+        }
+    }
+    if out.para_styles.iter().any(|s| s.attrs.keys().any(|k| !is_para_key(k))) {
+        out.warnings.push("Fonts, sizes and colours in paragraph styles were applied to the text; the styles themselves keep the paragraph settings.".to_string());
+    }
+    for style in &mut out.para_styles {
+        style.attrs.retain(|k, _| is_para_key(k));
+    }
     let note = |n: usize, what: &str| (n > 0).then(|| format!("{n} {what}"));
     for w in [
         note(two_page_masters, "master spreads have two pages: only the first page's objects were imported."),
-        note(groups, "groups were opened: their own transforms are not applied to what is in them."),
         note(off_page, "items off every page (on the pasteboard) were left out."),
-        note(tables, "tables were left out of their stories."),
+        note(tables, "tables became lines of text with tabs between the cells."),
+        note(footnotes, "footnotes were moved to the end of their stories."),
         note(specials, "special characters (section and other markers) were left out of the text."),
         note(links_lost, "pictures could not be loaded (no embedded data, a file that is missing, or a PDF or EPS): their frames are empty image frames."),
     ]
@@ -607,7 +763,7 @@ pub fn read(bytes: &[u8]) -> Result<Imported, String> {
     {
         out.warnings.push(w);
     }
-    out.warnings.push("Only fonts, size, leading, tracking, colour, underline, strikethrough, capitals, alignment, indents, spacing and hyphenation were imported from the formatting; gradients, tints, effects, drop caps, tabs and the rest were left out.".to_string());
+    out.warnings.push("Imported from the formatting: fonts, size, leading, tracking, colour, underline, strikethrough, capitals, alignment, indents, spacing, hyphenation and tabs; on shapes also gradient fills, opacity and drop shadows. Drop caps, tints, other effects and effects on text frames or pictures were left out.".to_string());
     if out.pages.is_empty() {
         return Err("the package has no pages".to_string());
     }
@@ -685,6 +841,75 @@ fn set_para(e: &mut El, m: &Attrs) {
     if let Some(v) = m.get("hyphenate").and_then(Value::as_bool) {
         e.set_attr("Hyphenation", v);
     }
+    let tabs = m.get("tabs").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    if !tabs.is_empty() {
+        let mut list = El::new("TabList").with_attr("type", "list");
+        for t in tabs {
+            let text = |k: &str| t.get(k).and_then(Value::as_str).unwrap_or("");
+            let align = TABS.iter().find(|(b, _)| *b == text("align")).map_or("LeftAlign", |(_, i)| *i);
+            let mut item = El::new("ListItem").with_attr("type", "record");
+            item.push(El::new("Alignment").with_attr("type", "enumeration").with_text(align));
+            item.push(El::new("AlignmentCharacter").with_attr("type", "string").with_text(if text("alignOn").is_empty() { "." } else { text("alignOn") }));
+            item.push(El::new("Leader").with_attr("type", "string").with_text(text("leader")));
+            item.push(El::new("Position").with_attr("type", "unit").with_text(&num(t.get("position").and_then(Value::as_f64).unwrap_or(0.0))));
+            list.push(item);
+        }
+        let mut props = El::new("Properties");
+        props.push(list);
+        e.push(props);
+    }
+}
+
+/// One `<Properties>` child, holding everything the setters put in several.
+fn merge_props(mut e: El) -> El {
+    let mut all = vec![];
+    e.children.retain_mut(|n| match n {
+        Node::El(c) if c.local() == "Properties" => {
+            all.append(&mut c.children);
+            false
+        }
+        _ => true,
+    });
+    if !all.is_empty() {
+        let mut props = El::new("Properties");
+        props.children = all;
+        e.children.insert(0, Node::El(props));
+    }
+    e
+}
+
+/// A shape's gradient fill as an IDML gradient named `id` among the resources, with its stops' colours.
+fn gradient_el(g: &brum_color::GradientPaint, id: &str, colors: &mut BTreeSet<[u8; 3]>) -> El {
+    let radial = matches!(g.gradient.kind, brum_color::GradientKind::Radial);
+    let mut e = El::new("Gradient").with_attr("Self", id).with_attr("Type", if radial { "Radial" } else { "Linear" }).with_attr("Name", id.trim_start_matches("Gradient/"));
+    for (i, stop) in g.gradient.stops.iter().enumerate() {
+        let c = stop.color.to_rgb();
+        let rgb = [c[0], c[1], c[2]].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+        colors.insert(rgb);
+        e.push(El::new("GradientStop").with_attr("Self", format!("{id}GradientStop{i}")).with_attr("StopColor", color_self(rgb)).with_attr("Location", num(f64::from(stop.offset) * 100.0)).with_attr("Midpoint", num(f64::from(stop.midpoint) * 100.0)));
+    }
+    e
+}
+
+/// An object's opacity and first drop shadow, when it has either.
+fn transparency_el(opacity: f64, effects: &[brum_doc::Effect], colors: &mut BTreeSet<[u8; 3]>) -> Option<El> {
+    let shadow = effects.iter().find(|e| e.visible && e.id == "stylize.dropShadow");
+    if opacity >= 0.999 && shadow.is_none() {
+        return None;
+    }
+    let mut set = El::new("TransparencySetting");
+    set.push(El::new("BlendingSetting").with_attr("Opacity", num(opacity * 100.0)));
+    if let Some(s) = shadow {
+        let n = |k: &str, or: f64| s.params.get(k).and_then(Value::as_f64).unwrap_or(or);
+        let hex = s.params.get("color").and_then(Value::as_str).unwrap_or("#000000").trim_start_matches('#');
+        let channel = |i: usize| hex.get(i..i + 2).and_then(|v| u8::from_str_radix(v, 16).ok()).unwrap_or(0);
+        let rgb = [channel(0), channel(2), channel(4)];
+        colors.insert(rgb);
+        let mode = s.params.get("mode").and_then(Value::as_str).unwrap_or("multiply");
+        let mode = mode.chars().next().map(|f| f.to_ascii_uppercase().to_string() + mode.get(f.len_utf8()..).unwrap_or("")).unwrap_or_default();
+        set.push(El::new("DropShadowSetting").with_attr("Mode", "Drop").with_attr("BlendMode", mode).with_attr("Opacity", num(n("opacity", 75.0))).with_attr("XOffset", num(n("x", 7.0))).with_attr("YOffset", num(n("y", 7.0))).with_attr("Size", num(n("blur", 5.0))).with_attr("EffectColor", color_self(rgb)));
+    }
+    Some(set)
 }
 
 fn story_part(self_id: &str, paras: &[Para], colors: &mut BTreeSet<[u8; 3]>) -> El {
@@ -918,12 +1143,13 @@ pub fn write(doc: &Document, name: &str) -> Result<(Vec<u8>, Vec<String>), Strin
                 let moved = std::mem::replace(&mut e, El::new("x"));
                 e = with_props(moved, vec![prop("BasedOn", "object", format!("{tagp}/{}", craft_idml::value::escape_id(b)))]);
             }
-            root.push(e);
+            root.push(merge_props(e));
         }
     }
     let mut styles = part_root("Styles");
     styles.push(rp);
     styles.push(rc);
+    let mut gradient_parts: Vec<El> = vec![];
     // Spreads, grouped as the layout groups them.
     let mut spread_parts: Vec<(String, El)> = vec![];
     let mut story_frame_pos: BTreeMap<usize, (String, Option<usize>, Option<usize>)> = BTreeMap::new(); // frame index -> story, prev, next
@@ -1017,12 +1243,22 @@ pub fn write(doc: &Document, name: &str) -> Result<(Vec<u8>, Vec<String>), Strin
                     colors.insert(*c);
                 }
                 e.set_attr("FillColor", fill.map_or("Swatch/None".to_string(), color_self));
+                if let Some(Paint::Gradient(g)) = node.appearance.fill().map(|f| &f.paint) {
+                    let gid = format!("Gradient/{}", next());
+                    e.set_attr("FillColor", &gid);
+                    e.set_attr("GradientFillAngle", num(g.angle));
+                    gradient_parts.push(gradient_el(g, &gid, &mut colors));
+                }
+                let set = transparency_el(f64::from(node.opacity), &node.appearance.effects, &mut colors);
                 e.set_attr("StrokeColor", stroke.map_or("Swatch/None".to_string(), |s| color_self(s.0)));
                 if let Some((_, w)) = stroke {
                     e.set_attr("StrokeWeight", num(w));
                 }
                 let mut x_ = vec![];
                 e.push(path_el(&moved, &mut x_));
+                if let Some(set) = set {
+                    e.push(set);
+                }
                 sp.push(e);
             }
             for (_, img, r, _) in image_frames.iter().filter(|f| f.0 == pi) {
@@ -1065,6 +1301,9 @@ pub fn write(doc: &Document, name: &str) -> Result<(Vec<u8>, Vec<String>), Strin
     for c in &colors {
         graphic.push(El::new("Color").with_attr("Self", color_self(*c)).with_attr("Model", "Process").with_attr("Space", "RGB").with_attr("ColorValue", format!("{} {} {}", c[0], c[1], c[2])).with_attr("Name", color_self(*c).trim_start_matches("Color/")));
     }
+    for g in gradient_parts {
+        graphic.push(g);
+    }
     let all_stories: Vec<String> = stories.iter().map(|s| s.0.clone()).chain(master_stories.iter().map(|s| s.0.clone())).collect();
     let mut dm = designmap_root(&next(), &all_stories.join(" "), name, "0 0", &layer_id);
     for (k, src) in [("Graphic", "Resources/Graphic.xml"), ("Fonts", "Resources/Fonts.xml"), ("Styles", "Resources/Styles.xml"), ("Preferences", "Resources/Preferences.xml")] {
@@ -1095,7 +1334,7 @@ pub fn write(doc: &Document, name: &str) -> Result<(Vec<u8>, Vec<String>), Strin
     if other > 0 {
         warnings.push(format!("{other} objects off every page were not written."));
     }
-    warnings.push("Gradients, effects, opacity, blend modes, groups and everything else the Layout studio does not hold were not written; objects in groups are written flat.".to_string());
+    warnings.push("Shapes keep gradient fills, opacity and a drop shadow. Other effects, blend modes, gradient strokes and everything else the Layout studio does not hold were not written; objects in groups are written flat.".to_string());
     let _ = Color::BLACK;
     Ok((bytes, warnings))
 }

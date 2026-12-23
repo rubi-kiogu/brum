@@ -1506,6 +1506,15 @@ fn story_rich(s: &mut Session, sid: u32, paras: &[brum_layout::idml::ImportedPar
     Ok(())
 }
 
+fn gradient_paint(g: &brum_layout::idml::ImportedGradient) -> Paint {
+    use brum_color::{Gradient, GradientKind, GradientPaint, GradientStop};
+    let stops = g.stops.iter().map(|(offset, c)| GradientStop { offset: *offset, color: Color::rgb8(c[0], c[1], c[2]), opacity: 1.0, midpoint: 0.5, swatch: None, tint: 1.0, plates: None }).collect();
+    let kind = if g.radial { GradientKind::Radial } else { GradientKind::Linear };
+    let mut paint = GradientPaint::new(Gradient { kind, stops, dither: false, method: Default::default(), spread: Default::default(), repeats: 1 });
+    paint.angle = g.angle;
+    Paint::Gradient(Box::new(paint))
+}
+
 /// One imported shape on a page whose top left is `(ox, oy)`.
 fn shape_add(s: &mut Session, sh: &brum_layout::idml::ImportedShape, ox: f64, oy: f64) -> Result<()> {
     use craft_geom::path::{Anchor, SubPath};
@@ -1541,7 +1550,13 @@ fn shape_add(s: &mut Session, sh: &brum_layout::idml::ImportedShape, ox: f64, oy
         n.name = Some(name.to_string());
         let fill = sh.fill.map_or(Paint::None, solid);
         let stroke = sh.stroke.map_or(Paint::None, solid);
-        n.appearance = Shared::new(Appearance::basic(fill, stroke, sh.weight.max(0.0)));
+        let fill = sh.gradient.as_ref().map_or(fill, gradient_paint);
+        let mut appearance = Appearance::basic(fill, stroke, sh.weight.max(0.0));
+        if let Some(params) = &sh.shadow {
+            appearance.effects.push(brum_doc::Effect { id: "stylize.dropShadow".to_string(), params: params.clone(), visible: true });
+        }
+        n.appearance = Shared::new(appearance);
+        n.opacity = sh.opacity.clamp(0.0, 1.0) as f32;
         d.insert(d.default_layer(), usize::MAX, n)?;
         Ok(())
     })?;

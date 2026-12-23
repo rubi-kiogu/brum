@@ -131,6 +131,8 @@ pub struct ExportJob {
     total: u32,
     next: u32,
     warns: Vec<String>,
+    /// The mixed stereo track of an MP4.
+    audio: Option<[Vec<f32>; 2]>,
 }
 
 fn enc_err(e: impl fmt::Display) -> ExportError {
@@ -174,7 +176,15 @@ impl ExportJob {
                 Sink::Mp4 { enc: Box::new(enc), mp4: Box::new(mp4), track }
             }
         };
-        Ok(ExportJob { doc: doc.clone(), lay, r: Renderer::new(), sink: Some(sink), w, h, fps, total, next: 0, warns })
+        let mut audio = None;
+        if !doc.motion.sounds.is_empty() {
+            if opts.format == ExportFormat::Mp4 {
+                audio = Some(crate::sound::mix(&doc.motion.sounds, lay.total.seconds(), &sound_bytes).map_err(ExportError::Encode)?);
+            } else {
+                warns.push("Sound is only in the MP4: this file has none.".to_string());
+            }
+        }
+        Ok(ExportJob { doc: doc.clone(), lay, r: Renderer::new(), sink: Some(sink), w, h, fps, total, next: 0, warns, audio })
     }
 
     /// Frames done and frames in all.
@@ -220,12 +230,37 @@ impl ExportJob {
             Some(Sink::Zip { out }) => out.finish().map_err(enc_err)?,
             Some(Sink::Mp4 { mut enc, mut mp4, track }) => {
                 put(&mut mp4, track, enc.flush())?;
+                if let Some(audio) = self.audio.take() {
+                    put_audio(&mut mp4, &audio)?;
+                }
                 mp4.finish_faststart().map_err(enc_err)?.into_inner()
             }
             None => return Err(ExportError::Cancelled),
         };
         Ok(Some(ExportReport { bytes, width: w, height: h, fps, frames: self.total, seconds: self.lay.total.seconds(), warnings: std::mem::take(&mut self.warns) }))
     }
+}
+
+/// The bytes of a sound's file.
+fn sound_bytes(s: &brum_doc::motion::Sound) -> Option<Vec<u8>> {
+    brum_envelope::base64::decode(&s.data)
+}
+
+/// Adds the mixed track as AAC.
+fn put_audio(mp4: &mut Mp4Writer<Cursor<Vec<u8>>>, audio: &[Vec<f32>; 2]) -> Result<(), ExportError> {
+    let rate = crate::sound::RATE;
+    let mut enc = craft_audio::aac::Encoder::new(craft_audio::aac::EncoderConfig::cbr(rate, 2, 128_000)).map_err(enc_err)?;
+    let entry = SampleEntry::aac(enc.audio_specific_config(), 2, rate);
+    let mut config = TrackConfig::new(entry, rate);
+    config.media_start = Some(i64::from(enc.priming_samples()));
+    let track = mp4.add_track(config).map_err(enc_err)?;
+    let mut units = enc.encode(&[&audio[0], &audio[1]]);
+    units.extend(enc.flush());
+    for unit in units {
+        let sample = WriteSample { data: &unit, duration: 1024, composition_offset: 0, is_sync: true };
+        mp4.write_sample(track, sample).map_err(enc_err)?;
+    }
+    Ok(())
 }
 
 fn put(mp4: &mut Mp4Writer<Cursor<Vec<u8>>>, track: usize, packets: Vec<craft_video::h264::Packet>) -> Result<(), ExportError> {
@@ -237,7 +272,7 @@ fn put(mp4: &mut Mp4Writer<Cursor<Vec<u8>>>, track: usize, packets: Vec<craft_vi
 }
 
 /// Renders every frame and encodes it in one go. `progress(done, total)` is told after each frame
-/// and returns false to stop. The result has no sound: this build has none.
+/// and returns false to stop. An MP4 carries the document's sounds.
 pub fn export(doc: &Document, opts: ExportOptions, progress: &mut dyn FnMut(u32, u32) -> bool) -> Result<ExportReport, ExportError> {
     let mut job = ExportJob::new(doc, opts)?;
     loop {

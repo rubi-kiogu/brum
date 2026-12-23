@@ -5,8 +5,8 @@
 
 use std::sync::Arc;
 
-use brum_color::Paint;
-use brum_doc::{ImageBlob, ImageObject, Node, NodeId, NodeKind};
+use brum_color::{Color, Paint};
+use brum_doc::{Appearance, ImageBlob, ImageObject, Node, NodeId, NodeKind, OpacityMask};
 use brum_pixel::{Adjust, Region, Surface, adjust, brush, cache, fill, png};
 use craft_geom::{Affine, Point, Rect};
 use serde_json::{Value, json};
@@ -59,6 +59,24 @@ pub fn specs() -> Vec<CommandSpec> {
             "{kind: brightnessContrast|hueSaturation|levels|invert, brightness?, contrast? (-100..100), hue? (-180..180), saturation?, lightness? (-100..100), black? (0..255), white? (0..255), gamma? (0.1..10), id?} → {id, changed: pixels}. Applied at once to the layer, inside the pixel selection; it is not a live adjustment layer",
             has_doc,
             adjust_pixels
+        ),
+        cmd!(
+            "pixel.mask",
+            "Mask Layer From Selection",
+            ["Pixel"],
+            None,
+            "{id?, invert?: bool} → {id}. Hides what lies outside the pixel selection (inside it with `invert`) with a live opacity mask: the pixels are kept, and pixel.removeMask shows them all again. Replaces a mask the layer already has",
+            has_doc,
+            add_mask
+        ),
+        cmd!(
+            "pixel.removeMask",
+            "Remove Layer Mask",
+            ["Pixel"],
+            None,
+            "{id?} → {id}. Takes the mask off and shows the whole layer again",
+            has_doc,
+            remove_mask
         ),
         cmd!(
             "pixel.rasterize",
@@ -430,6 +448,50 @@ fn adjust_pixels(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let id = commit(s, label, &t, surf, None)?;
     Ok(json!({ "id": id.0, "changed": n }))
+}
+
+/// The one object a mask goes on: `id`, else the first selected.
+fn masked_node(s: &Session, p: &Value, c: &str) -> Result<NodeId> {
+    let id = targets(s, p)?.first().copied();
+    id.filter(|id| s.doc().is_ok_and(|st| st.doc.node(*id).is_some())).ok_or_else(|| bad(c, "select a layer or an object first"))
+}
+
+fn add_mask(s: &mut Session, p: &Value) -> Result<Value> {
+    const C: &str = "pixel.mask";
+    let id = masked_node(s, p, C)?;
+    let m = sel_of(s).ok_or_else(|| bad(C, "select an area first: the Rectangle or Ellipse Selection tool"))?;
+    let invert = p.get("invert").and_then(Value::as_bool).unwrap_or(false);
+    let area = Rect::new(m.x0, m.y0, m.x1, m.y1);
+    let shape = if m.ellipse { craft_geom::shapes::ellipse(area) } else { craft_geom::shapes::rectangle(area) };
+    s.edit("Add Layer Mask", |d, _| {
+        let white = Appearance::basic(Paint::solid(Color::WHITE), Paint::None, 1.0);
+        let art = Node::path(d.alloc_id(), shape, white);
+        let mut mask = OpacityMask::new(art, true);
+        mask.invert = invert;
+        // Inverting keeps what lies outside the shape, so it must not clip to it.
+        mask.clip = !invert;
+        if let Some(n) = d.node_mut(id) {
+            n.extras_mut().mask = Some(Box::new(mask));
+        }
+        d.pixel_selection = None;
+        Ok(())
+    })?;
+    Ok(json!({ "id": id.0 }))
+}
+
+fn remove_mask(s: &mut Session, p: &Value) -> Result<Value> {
+    const C: &str = "pixel.removeMask";
+    let id = masked_node(s, p, C)?;
+    if s.doc()?.doc.node(id).is_none_or(|n| n.extras().mask.is_none()) {
+        return Err(bad(C, "this object has no mask"));
+    }
+    s.edit("Remove Layer Mask", |d, _| {
+        if let Some(n) = d.node_mut(id) {
+            n.extras_mut().mask = None;
+        }
+        Ok(())
+    })?;
+    Ok(json!({ "id": id.0 }))
 }
 
 fn rasterize(s: &mut Session, p: &Value) -> Result<Value> {

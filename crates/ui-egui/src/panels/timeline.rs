@@ -1,4 +1,4 @@
-//! Timeline panel (Window › Timeline): a silent preview of the animation, the play controls and a
+//! Timeline panel (Window › Timeline): a preview of the animation, the play controls and a
 //! strip that shows the pages in time, the transitions and each animated object's effects, with a
 //! playhead you can drag or move with the arrow keys. The playhead and playback are view state: they
 //! are not part of the document and never an undo step.
@@ -84,7 +84,7 @@ pub fn show(app: &mut BrumApp, ui: &mut Ui) {
             ui.checkbox(&mut m.looping, tl!("Loop"));
             ui.label(format!("{:.2} / {:.2} s", m.playhead, total));
         });
-        ui.label(tl!("Preview is silent: there is no sound."));
+        ui.label(tl!("Sounds are added in the Motion panel and play with the preview."));
 
         strip(app, ui, &doc, &layout, total, fps);
     });

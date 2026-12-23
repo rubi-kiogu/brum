@@ -28,6 +28,7 @@ fn run_with(root: &Path, craft_fonts: Option<PathBuf>, staging: Option<PathBuf>)
         let found = local_fonts(staging)?;
         println!("web-fonts: linked {found} font(s) installed on this machine");
         println!("web-fonts: linked {} local asset file(s)", local_assets(staging)?);
+        embed_headers(staging, &std::env::var("FRAME_ANCESTORS").unwrap_or_default())?;
     }
     let Some(dir) = craft_fonts else { return Ok(()) };
     // Relative like build.rs: from the workspace root, not the directory Trunk runs hooks in.
@@ -41,6 +42,27 @@ fn run_with(root: &Path, craft_fonts: Option<PathBuf>, staging: Option<PathBuf>)
     let served = serve(&root.join("crates/text/web-fonts.txt"), &dir, &staging, None)?;
     println!("web-fonts: published {served} interface font(s) into {}", staging.join(SERVED_URL).display());
     Ok(())
+}
+
+/// The pages that may show Brum in a frame.
+const FRAMERS: [&str; 4] = ["'self'", "http://localhost:*", "https://rubisdesk.com", "https://www.rubisdesk.com"];
+
+/// Write the site's framing policy for static hosts (`_headers` and `vercel.json`): [`FRAMERS`] and the origins in
+/// `extra` (`FRAME_ANCESTORS`, separated by spaces or commas). Never every origin, and no `X-Frame-Options`.
+fn embed_headers(site: &Path, extra: &str) -> Result<(), String> {
+    let mut list: Vec<&str> = FRAMERS.to_vec();
+    for origin in extra.split([' ', ',', '\n']).filter(|o| !o.is_empty()) {
+        let host = origin.strip_prefix("https://").or_else(|| origin.strip_prefix("http://")).unwrap_or_default();
+        let named = !host.is_empty() && !host.starts_with('*') || host.starts_with("*.");
+        if !named || host.contains([';', '\'', '"', '\\', '/']) {
+            return Err(format!("FRAME_ANCESTORS: {origin:?} is not an origin such as https://example.com"));
+        }
+        list.push(origin);
+    }
+    let policy = format!("frame-ancestors {}", list.join(" "));
+    let write = |name: &str, text: String| std::fs::write(site.join(name), text).map_err(|e| format!("{name}: {e}"));
+    write("_headers", format!("/*\n  Content-Security-Policy: {policy}\n"))?;
+    write("vercel.json", format!("{{\"headers\":[{{\"source\":\"/(.*)\",\"headers\":[{{\"key\":\"Content-Security-Policy\",\"value\":\"{policy}\"}}]}}]}}\n"))
 }
 
 /// Larger files are the system's CJK and emoji collections: too big to hand a browser tab.

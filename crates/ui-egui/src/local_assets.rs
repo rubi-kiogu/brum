@@ -14,6 +14,9 @@ struct Asset {
     file: String,
     picture: ColorImage,
     texture: Option<TextureHandle>,
+    /// The shape of a pale piece in white, drawn in charcoal just behind it so it shows on paper.
+    edge: Option<ColorImage>,
+    edge_texture: Option<egui::TextureHandle>,
 }
 
 #[derive(Default)]
@@ -50,11 +53,31 @@ fn picture(file: &str, bytes: &[u8]) -> Option<ColorImage> {
     Some(ColorImage::from_rgba_unmultiplied([image.width() as usize, image.height() as usize], image.as_raw()))
 }
 
+/// Whether what shows of the picture is nearly all light, as white and pale yellow pieces are.
+fn pale(picture: &ColorImage) -> bool {
+    let (mut seen, mut light) = (0usize, 0usize);
+    for p in picture.pixels.iter().filter(|p| p.a() > 32) {
+        let [r, g, b, a] = p.to_srgba_unmultiplied();
+        seen += 1;
+        light += usize::from(a > 32 && 0.21 * f32::from(r) + 0.72 * f32::from(g) + 0.07 * f32::from(b) > 215.0);
+    }
+    seen > 0 && light * 10 > seen * 8
+}
+
+fn silhouette(picture: &ColorImage) -> ColorImage {
+    let mut out = picture.clone();
+    for p in &mut out.pixels {
+        *p = egui::Color32::from_white_alpha(p.a());
+    }
+    out
+}
+
 /// List one asset. `thumb` is the file name of `bytes`, its small picture.
 pub fn add(template: bool, category: &str, name: &str, file: &str, thumb: &str, bytes: &[u8]) {
     let Some(picture) = picture(thumb, bytes) else { return };
     let mut store = store();
-    store.assets.push(Asset { template, category: category.into(), name: name.into(), file: file.into(), picture, texture: None });
+    let edge = pale(&picture).then(|| silhouette(&picture));
+    store.assets.push(Asset { edge, edge_texture: None, template, category: category.into(), name: name.into(), file: file.into(), picture, texture: None });
     // Pictures arrive in any order.
     store.assets.sort_by(|a, b| a.name.cmp(&b.name));
 }
@@ -166,6 +189,14 @@ pub(crate) fn grid(ui: &mut Ui, template: bool, category: Option<&str>, per_row:
                 let size = texture.size_vec2();
                 let room = card.shrink(10.0 - 8.0 * near).size();
                 let fit = Rect::from_center_size(card.center(), size * (room.x / size.x).min(room.y / size.y));
+                if let Some(edge) = &asset.edge {
+                    let edge = asset.edge_texture.get_or_insert_with(|| ui.ctx().load_texture(format!("{}-edge", asset.file), edge.clone(), TextureOptions::LINEAR));
+                    let ink = crate::blocks::INK;
+                    let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                    for by in [vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0)] {
+                        ui.painter().image(edge.id(), fit.translate(by), whole, ink);
+                    }
+                }
                 ui.painter().image(texture.id(), fit, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
                 if response.on_hover_text(&asset.name).clicked() {
                     let extension = asset.file.rsplit('.').next().unwrap_or_default();

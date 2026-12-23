@@ -549,8 +549,6 @@ pub const FORMATS: &[Format] = &[
         options: TGA_OPTIONS,
     },
     Format { id: "psd", label: "PSD", extensions: &["psd"], mime: "image/x-psd", read: true, write: true, raster: true, options: PSD_OPTIONS },
-    // Affinity Photo's `.afphoto` opens by its content but isn't listed: Finder shouldn't offer a
-    // vector app for a raster editor's documents.
     reader("affinity", "Affinity", &["af", "afdesign", "afphoto", "afpub"], "application/x-affinity", false),
     // The large document form of PSD: read like a PSD (its layers, or its merged image), never
     // written.
@@ -685,6 +683,7 @@ pub const OPEN_EXTS: &[&str] = &[
     "ps",
     "af",
     "afdesign",
+    "afphoto",
     "afpub",
     "cdr",
     "cdt",
@@ -704,6 +703,8 @@ pub const OPEN_EXTS: &[&str] = &[
 /// The packaging declares no type for PICT pictures, CGM files or layered raster `.pcraft` documents
 /// either.
 pub const UNASSOCIATED_EXTS: &[&str] = &[
+    // A raster editor's documents: a file manager shouldn't offer a vector app for them.
+    "afphoto",
     "psd", "pdd", "psb", "epsf", "ps", "pns", "dib", "rle", "jpe", "jfif", "jfi", "jif", "tga", "vda", "icb", "vst", "pcx", "pxr", "jpf", "jpx",
     "jp2", "j2k", "j2c", "jpc", "heic", "heif", "jxl", "cdr", "cdt", "cmx", "pct", "pic", "pict", "cgm", "pcraft",
 ];
@@ -804,6 +805,7 @@ pub const PLACE_EXTS: &[&str] = &[
     "ps",
     "af",
     "afdesign",
+    "afphoto",
     "afpub",
     "cdr",
     "cdt",
